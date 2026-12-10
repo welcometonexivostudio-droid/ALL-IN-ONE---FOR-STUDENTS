@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.AllInOne" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.AllInOne.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/brand_navy</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.AllInOne</item>
+    </style>
+</resources>
