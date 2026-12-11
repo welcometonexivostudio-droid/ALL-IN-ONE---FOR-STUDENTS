@@ -48,7 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage }
+enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,6 +74,7 @@ fun AppRoot() {
 
     when (screen) {
         Screen.Home -> HomeScreen(onOpen = { screen = it })
+        Screen.Ocr -> OcrScreen()
         Screen.Calculator -> CalculatorScreen(
             onBack = { screen = Screen.Home },
             onConverter = { screen = Screen.Converter }
