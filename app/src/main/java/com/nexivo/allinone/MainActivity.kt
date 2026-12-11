@@ -198,6 +198,14 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                         gradient = listOf(BrandTeal, BrandBlue)
                     ) { onOpen(Screen.PdfToImage) }
                 }
+                item {
+                    ToolCard(
+                        title = "Image to Text (OCR)",
+                        subtitle = "Photos, notes, documents",
+                        iconRes = R.drawable.ic_image_to_pdf,
+                        gradient = listOf(BrandBlue, BrandCoral)
+                    ) { onOpen(Screen.Ocr) }
+                }
             }
         }
     }
