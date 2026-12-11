@@ -8,3 +8,6 @@ captures/
 .cxx/
 *.jks
 *.keystore
+
+# keep the shared TEST signing key (not the Play Store key)
+!app/allinone-test.keystore

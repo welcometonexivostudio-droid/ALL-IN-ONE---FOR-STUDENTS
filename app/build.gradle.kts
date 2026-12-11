@@ -8,17 +8,40 @@ android {
     namespace = "com.nexivo.allinone"
     compileSdk = 35
 
+    // GitHub Actions sets these. Every build gets a higher number, so Android treats
+    // each new APK as an upgrade of the one already installed.
+    val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+    val repo = System.getenv("GITHUB_REPOSITORY") ?: ""
+
     defaultConfig {
         applicationId = "com.nexivo.allinone"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.2"
+        versionCode = runNumber
+        versionName = "0.4.$runNumber"
+        buildConfigField("String", "UPDATE_REPO", "\"$repo\"")
+    }
+
+    // One fixed key for TEST builds, so a new APK can be installed over the old one.
+    // This is NOT your Play Store key. Keep that one secret and out of GitHub.
+    signingConfigs {
+        create("shared") {
+            storeFile = file("allinone-test.keystore")
+            storePassword = "android"
+            keyAlias = "allinone"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("shared")
+            // Test builds can check GitHub for a newer APK. Play Store builds never do.
+            buildConfigField("boolean", "UPDATE_CHECK", "true")
+        }
         release {
             isMinifyEnabled = false
+            buildConfigField("boolean", "UPDATE_CHECK", "false")
         }
     }
 
@@ -31,6 +54,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

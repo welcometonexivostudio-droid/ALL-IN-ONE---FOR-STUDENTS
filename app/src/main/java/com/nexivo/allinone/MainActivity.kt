@@ -8,28 +8,45 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class Screen { Home, Calculator, ImageToPdf, PdfToImage }
 
@@ -65,6 +82,29 @@ fun AppRoot() {
 
 @Composable
 fun HomeScreen(onOpen: (Screen) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    // The update check exists only in test builds (it needs the repo name from GitHub Actions).
+    val updatesEnabled = BuildConfig.UPDATE_CHECK && BuildConfig.UPDATE_REPO.isNotEmpty()
+    var update by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
+
+    fun checkForUpdate() {
+        update = UpdateState.Checking
+        scope.launch {
+            update = try {
+                val info = withContext(Dispatchers.IO) { UpdateChecker.fetchLatest(BuildConfig.UPDATE_REPO) }
+                if (info.build > BuildConfig.VERSION_CODE) UpdateState.Available(info) else UpdateState.UpToDate
+            } catch (e: Exception) {
+                UpdateState.Failed(e.message ?: "No connection")
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (updatesEnabled) checkForUpdate()
+    }
+
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -77,11 +117,42 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
             )
-            Text(
-                "Simple tools for students",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Simple tools for students  ·  v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                if (updatesEnabled) {
+                    TextButton(
+                        onClick = { checkForUpdate() },
+                        enabled = update != UpdateState.Checking
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_download),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Update")
+                    }
+                }
+            }
+
+            if (updatesEnabled) {
+                when (val state = update) {
+                    is UpdateState.Available -> {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        UpdateCard(state.info) { FileUtils.openLink(context, state.info.downloadUrl) }
+                    }
+                    UpdateState.Checking -> StatusLine("Checking for updates…")
+                    UpdateState.UpToDate -> StatusLine("You have the latest version.")
+                    is UpdateState.Failed -> StatusLine("Couldn't check for updates (${state.reason}).")
+                    UpdateState.Idle -> {}
+                }
+            }
+
             Spacer(modifier = Modifier.height(16.dp))
 
             // Adaptive grid: 2 columns on most phones, more on tablets.
@@ -93,7 +164,7 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                 item {
                     ToolCard(
                         title = "Calculator",
-                        subtitle = "Quick everyday maths",
+                        subtitle = "Scientific, history, memory",
                         iconRes = R.drawable.ic_calculator,
                         gradient = listOf(BrandBlue, BrandTeal)
                     ) { onOpen(Screen.Calculator) }
@@ -101,7 +172,7 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                 item {
                     ToolCard(
                         title = "Image to PDF",
-                        subtitle = "Photos into one PDF",
+                        subtitle = "Camera, scan look, size limit",
                         iconRes = R.drawable.ic_image_to_pdf,
                         gradient = listOf(BrandCoral, BrandOrange)
                     ) { onOpen(Screen.ImageToPdf) }
@@ -109,12 +180,44 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                 item {
                     ToolCard(
                         title = "PDF to Image",
-                        subtitle = "Save PDF pages as photos",
+                        subtitle = "Pick pages, JPG or PNG, ZIP",
                         iconRes = R.drawable.ic_pdf_to_image,
                         gradient = listOf(BrandTeal, BrandBlue)
                     ) { onOpen(Screen.PdfToImage) }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun StatusLine(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp)
+    )
+}
+
+@Composable
+private fun UpdateCard(info: UpdateInfo, onDownload: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                "Update available: build ${info.build}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "Download it, open the file and tap Install. It installs over this app and your history stays.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            ActionButton("Download update", R.drawable.ic_download, onClick = onDownload)
         }
     }
 }
