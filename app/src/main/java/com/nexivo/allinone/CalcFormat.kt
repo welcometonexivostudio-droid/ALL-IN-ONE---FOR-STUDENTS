@@ -40,6 +40,7 @@ object CalcFormat {
             .replace("asin(", "sin⁻¹(")
             .replace("acos(", "cos⁻¹(")
             .replace("atan(", "tan⁻¹(")
+            .replace("exp(", "e^(")
     }
 
     /** Plain text for the clipboard: no separators, ASCII minus. */

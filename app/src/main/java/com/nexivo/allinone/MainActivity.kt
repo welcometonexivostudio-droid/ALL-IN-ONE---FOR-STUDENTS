@@ -48,7 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { Home, Calculator, ImageToPdf, PdfToImage }
+enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,7 +74,11 @@ fun AppRoot() {
 
     when (screen) {
         Screen.Home -> HomeScreen(onOpen = { screen = it })
-        Screen.Calculator -> CalculatorScreen(onBack = { screen = Screen.Home })
+        Screen.Calculator -> CalculatorScreen(
+            onBack = { screen = Screen.Home },
+            onConverter = { screen = Screen.Converter }
+        )
+        Screen.Converter -> ConverterScreen(onBack = { screen = Screen.Home })
         Screen.ImageToPdf -> ImageToPdfScreen(onBack = { screen = Screen.Home })
         Screen.PdfToImage -> PdfToImageScreen(onBack = { screen = Screen.Home })
     }
@@ -168,6 +172,14 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                         iconRes = R.drawable.ic_calculator,
                         gradient = listOf(BrandBlue, BrandTeal)
                     ) { onOpen(Screen.Calculator) }
+                }
+                item {
+                    ToolCard(
+                        title = "Unit converter",
+                        subtitle = "Length, mass, temperature, files",
+                        iconRes = R.drawable.ic_ruler,
+                        gradient = listOf(BrandOrange, BrandCoral)
+                    ) { onOpen(Screen.Converter) }
                 }
                 item {
                     ToolCard(

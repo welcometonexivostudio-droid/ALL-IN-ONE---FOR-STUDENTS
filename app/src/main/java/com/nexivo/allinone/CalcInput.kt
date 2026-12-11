@@ -10,13 +10,13 @@ data class CalcData(
     val degrees: Boolean = true
 )
 
-data class HistoryItem(val expr: String, val result: String)
+data class HistoryItem(val expr: String, val result: String, val time: Long = 0L)
 
 data class PressResult(val data: CalcData, val history: HistoryItem? = null)
 
 /** All key-press rules of the calculator, kept free of Android code so they can be tested. */
 object CalcInput {
-    private val FUNCTION_TOKENS = listOf("asin(", "acos(", "atan(", "sin(", "cos(", "tan(", "log(", "ln(")
+    private val FUNCTION_TOKENS = listOf("asin(", "acos(", "atan(", "sin(", "cos(", "tan(", "log(", "ln(", "exp(", "abs(")
     private const val OPS = "+−×÷^"
     private const val OPERAND_END = ")πe%!"   // characters after which %, !, ^ are allowed (plus digits)
 
@@ -88,6 +88,16 @@ object CalcInput {
             }
 
             "(" , "π", "e", "√" -> PressResult(insert(d, key))
+
+            // Smart bracket key: closes a bracket when one is open, otherwise opens a new one.
+            "()" -> {
+                val open = e.count { it == '(' } - e.count { it == ')' }
+                if (open > 0 && endsWithOperand(e)) PressResult(d.copy(expr = "$e)", justEvaluated = false))
+                else PressResult(insert(d, "("))
+            }
+
+            // 1/x: wraps whatever is typed, so 4 becomes 1÷(4).
+            "recip" -> PressResult(d.copy(expr = if (e.isEmpty()) "1÷(" else "1÷($e)", justEvaluated = false))
 
             ")" -> {
                 val open = e.count { it == '(' } - e.count { it == ')' }

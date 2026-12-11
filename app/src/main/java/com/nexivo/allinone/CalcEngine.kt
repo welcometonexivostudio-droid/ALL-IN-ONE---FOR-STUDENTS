@@ -10,6 +10,7 @@ import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.atan
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.log10
@@ -30,7 +31,7 @@ data class Outcome(val value: Double? = null, val error: String? = null)
  */
 object CalcEngine {
 
-    private val FUNCTIONS = listOf("asin", "acos", "atan", "sin", "cos", "tan", "log", "ln")
+    private val FUNCTIONS = listOf("asin", "acos", "atan", "sin", "cos", "tan", "log", "ln", "exp", "abs")
 
     fun evaluate(expr: String, degrees: Boolean = true): Outcome {
         var text = stripIncomplete(expr)
@@ -252,6 +253,8 @@ object CalcEngine {
                 fromRadians(acos(x))
             }
             "atan" -> fromRadians(atan(x))
+            "exp" -> exp(x)
+            "abs" -> abs(x)
             "log" -> {
                 if (x <= 0) throw CalcException("log needs a number above 0")
                 log10(x)
