@@ -48,7 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr }
+enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,6 +75,7 @@ fun AppRoot() {
     when (screen) {
         Screen.Home -> HomeScreen(onOpen = { screen = it })
         Screen.Ocr -> OcrScreen()
+        Screen.Timer -> TimerScreen()
         Screen.Calculator -> CalculatorScreen(
             onBack = { screen = Screen.Home },
             onConverter = { screen = Screen.Converter }
@@ -205,6 +206,14 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                         iconRes = R.drawable.ic_image_to_pdf,
                         gradient = listOf(BrandBlue, BrandCoral)
                     ) { onOpen(Screen.Ocr) }
+                }
+                item {
+                    ToolCard(
+                        title = "Stopwatch & Study Timer",
+                        subtitle = "Stopwatch, countdown, Pomodoro",
+                        iconRes = R.drawable.ic_timer,
+                        gradient = listOf(BrandTeal, BrandOrange)
+                    ) { onOpen(Screen.Timer) }
                 }
             }
         }
