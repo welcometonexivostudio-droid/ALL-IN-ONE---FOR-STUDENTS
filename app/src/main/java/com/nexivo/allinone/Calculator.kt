@@ -175,7 +175,7 @@ fun CalculatorScreen(onBack: () -> Unit, onConverter: () -> Unit) {
                         lastEntry = history.firstOrNull(),
                         modifier = Modifier.fillMaxSize()
                     )
-                    AnimatedVisibility(
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = showHistory,
                         enter = slideInVertically { -it } + fadeIn(),
                         exit = slideOutVertically { -it } + fadeOut()
