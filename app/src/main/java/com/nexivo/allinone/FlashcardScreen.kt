@@ -174,16 +174,16 @@ private fun DeckScreen(deck: FlashDeck, save: (FlashDeck) -> Unit, study: () -> 
 
     ToolScaffold(deck.name, back) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Pill("＋ Card", false) { adding = true }
-            Pill("📋 Add many", false) { bulk = true }
-            Pill("📤 Share", false, deck.cards.isNotEmpty()) {
+            IconPill("Card", R.drawable.ic_add) { adding = true }
+            IconPill("Add many", R.drawable.ic_list_add) { bulk = true }
+            IconPill("Share", R.drawable.ic_share, enabled = deck.cards.isNotEmpty()) {
                 val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(android.content.Intent.EXTRA_TEXT, Flash.export(deck))
                 }
                 context.startActivity(android.content.Intent.createChooser(send, "Share deck"))
             }
-            Pill("↺ Reset progress", false, deck.cards.isNotEmpty()) {
+            IconPill("Reset progress", R.drawable.ic_reset, enabled = deck.cards.isNotEmpty()) {
                 save(deck.copy(cards = deck.cards.map { it.copy(box = 0, due = 0L, seen = 0, wrong = 0) }))
             }
         }
@@ -197,7 +197,7 @@ private fun DeckScreen(deck: FlashDeck, save: (FlashDeck) -> Unit, study: () -> 
             Modifier.fillMaxWidth(), enabled = deck.cards.isNotEmpty(), onClick = study
         )
         LazyColumn(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (deck.cards.isEmpty()) item { Text("No cards yet. Tap ＋ Card or Add many.", color = hint) }
+            if (deck.cards.isEmpty()) item { Text("No cards yet. Tap Card or Add many.", color = hint) }
             items(deck.cards, key = { it.id }) { c ->
                 Card(Modifier.fillMaxWidth().clickable { editing = c }) {
                     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -260,7 +260,7 @@ private fun StudyScreen(deck: FlashDeck, save: (FlashDeck) -> Unit, back: () -> 
     ToolScaffold("Study · ${deck.name}", back) {
         if (card == null) {
             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (start.isEmpty()) "This deck has no cards yet." else "Session complete 🎉", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(if (start.isEmpty()) "This deck has no cards yet." else "Session complete", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 if (start.isNotEmpty()) Text("Got it: $good   ·   Again: $again", modifier = Modifier.padding(top = 8.dp))
                 Spacer(Modifier.height(16.dp))
                 ActionButton("Back to deck", R.drawable.ic_back, onClick = back)
@@ -287,14 +287,14 @@ private fun StudyScreen(deck: FlashDeck, save: (FlashDeck) -> Unit, back: () -> 
                     ) {
                         Text(if (rot > 90f) "ANSWER" else "QUESTION", style = MaterialTheme.typography.labelMedium)
                         Text(if (rot > 90f) card.a else card.q, fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                        if (hint && rot <= 90f && card.hint.isNotBlank()) Text("💡 ${card.hint}", textAlign = TextAlign.Center)
+                        if (hint && rot <= 90f && card.hint.isNotBlank()) Text("Hint: ${card.hint}", textAlign = TextAlign.Center)
                     }
                 }
             }
             Spacer(Modifier.height(10.dp))
             if (!flipped) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { hint = true }, enabled = card.hint.isNotBlank() && !hint) { Text("💡 Hint") }
+                    OutlinedButton(onClick = { hint = true }, enabled = card.hint.isNotBlank() && !hint) { Icon(painterResource(R.drawable.ic_hint), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Hint") }
                     Button(onClick = { flipped = true }, modifier = Modifier.weight(1f)) { Text("Show answer") }
                 }
             } else {

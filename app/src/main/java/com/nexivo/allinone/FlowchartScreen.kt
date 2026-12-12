@@ -291,11 +291,11 @@ private fun FlowEditor(initial: Flowchart, onClose: (Flowchart) -> Unit) {
 
     ToolScaffold(s.chart.name, { onClose(s.chart) }) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Pill("↶ Undo", false, s.undo.isNotEmpty()) { s.undoLast() }
-            Pill("⤢ Fit", false) { s.fit() }
-            Pill("✨ Auto-layout", false) { val n = autoLayout(s.chart); s.commit(n); s.fit(n) }
-            Pill("✎ Rename", false) { dialog = 3 }
-            Pill("📤 Save image", false) { export() }
+            IconPill("Undo", R.drawable.ic_undo, enabled = s.undo.isNotEmpty()) { s.undoLast() }
+            IconPill("Fit", R.drawable.ic_fit) { s.fit() }
+            IconPill("Auto-layout", R.drawable.ic_magic) { val n = autoLayout(s.chart); s.commit(n); s.fit(n) }
+            IconPill("Rename", R.drawable.ic_edit) { dialog = 3 }
+            IconPill("Save image", R.drawable.ic_download) { export() }
         }
         saved?.let { f ->
             ResultCard("Saved to gallery", "Pictures / All in One / Flowcharts", null,
@@ -310,13 +310,13 @@ private fun FlowEditor(initial: Flowchart, onClose: (Flowchart) -> Unit) {
                 Text("Tap the block to connect to…", Modifier.padding(vertical = 8.dp))
                 Pill("Cancel", false) { s.link = null }
             } else if (node != null) {
-                Pill("✏ Edit", false) { dialog = 1 }
-                Pill("🔗 Connect", false) { s.link = node.id }
-                Pill("🗑 Delete", false) { s.remove(node.id) }
+                IconPill("Edit", R.drawable.ic_edit) { dialog = 1 }
+                IconPill("Connect", R.drawable.ic_link) { s.link = node.id }
+                IconPill("Delete", R.drawable.ic_trash) { s.remove(node.id) }
             } else if (edge != null) {
-                Pill("🏷 Label", false) { dialog = 2 }
-                Pill(if (edge.dashed) "━ Solid" else "┄ Dashed", false) { s.editEdge(edge.id) { it.copy(dashed = !it.dashed) } }
-                Pill("🗑 Delete", false) { s.commit(s.chart.copy(edges = s.chart.edges.filterNot { it.id == edge.id })); s.selEdge = null }
+                IconPill("Label", R.drawable.ic_label) { dialog = 2 }
+                IconPill(if (edge.dashed) "Solid" else "Dashed", R.drawable.ic_dash) { s.editEdge(edge.id) { it.copy(dashed = !it.dashed) } }
+                IconPill("Delete", R.drawable.ic_trash) { s.commit(s.chart.copy(edges = s.chart.edges.filterNot { it.id == edge.id })); s.selEdge = null }
             } else {
                 Text("Tap a block. Drag to move, pinch to zoom.", style = MaterialTheme.typography.bodySmall, color = hint, modifier = Modifier.padding(vertical = 8.dp))
             }
