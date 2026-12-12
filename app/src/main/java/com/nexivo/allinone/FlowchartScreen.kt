@@ -258,3 +258,73 @@ private fun EditDialogs(s: FlowState, dialog: Int, close: () -> Unit) {
         )
     }
 }
+
+@Composable
+private fun FlowEditor(initial: Flowchart, onClose: (Flowchart) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val dark = isSystemInDarkTheme()
+    val s = remember { FlowState(initial) }
+    var dialog by remember { mutableIntStateOf(0) }
+    var saved by remember { mutableStateOf<SavedFile?>(null) }
+    BackHandler { onClose(s.chart) }
+    LaunchedEffect(s.view) { if (s.view.width > 0 && s.zoom == 1f && s.pan == Offset.Zero) s.fit() }
+
+    fun export() {
+        val snap = s.chart
+        scope.launch {
+            val uri = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bmp = FlowRender.exportBitmap(snap)
+                    val u = PdfTools.saveToGallery(context, bmp, "Flowcharts", PdfTools.safeName(snap.name, "flowchart") + ".png", ExportFormat.PNG, 100)
+                    bmp.recycle()
+                    u
+                }.getOrNull()
+            }
+            if (uri != null) saved = SavedFile(uri, "image/png", 1, 0L) else FileUtils.toast(context, "Couldn't save the image")
+        }
+    }
+    val node = s.chart.nodes.firstOrNull { it.id == s.sel }
+    val edge = s.chart.edges.firstOrNull { it.id == s.selEdge }
+    val grid = if (dark) Color(0x33FFFFFF) else Color(0x22000000)
+    val hint = MaterialTheme.colorScheme.onSurfaceVariant
+
+    ToolScaffold(s.chart.name, { onClose(s.chart) }) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Pill("↶ Undo", false, s.undo.isNotEmpty()) { s.undoLast() }
+            Pill("⤢ Fit", false) { s.fit() }
+            Pill("✨ Auto-layout", false) { val n = autoLayout(s.chart); s.commit(n); s.fit(n) }
+            Pill("✎ Rename", false) { dialog = 3 }
+            Pill("📤 Save image", false) { export() }
+        }
+        saved?.let { f ->
+            ResultCard("Saved to gallery", "Pictures / All in One / Flowcharts", null,
+                { FileUtils.open(context, f.uri, f.mime) }, { FileUtils.share(context, listOf(f.uri), f.mime) })
+            Spacer(Modifier.height(6.dp))
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (dark) Color(0xFF0F172A) else Color(0xFFF8FAFC))) {
+            FlowCanvas(s, dark, grid) { dialog = 1 }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (s.link != null) {
+                Text("Tap the block to connect to…", Modifier.padding(vertical = 8.dp))
+                Pill("Cancel", false) { s.link = null }
+            } else if (node != null) {
+                Pill("✏ Edit", false) { dialog = 1 }
+                Pill("🔗 Connect", false) { s.link = node.id }
+                Pill("🗑 Delete", false) { s.remove(node.id) }
+            } else if (edge != null) {
+                Pill("🏷 Label", false) { dialog = 2 }
+                Pill(if (edge.dashed) "━ Solid" else "┄ Dashed", false) { s.editEdge(edge.id) { it.copy(dashed = !it.dashed) } }
+                Pill("🗑 Delete", false) { s.commit(s.chart.copy(edges = s.chart.edges.filterNot { it.id == edge.id })); s.selEdge = null }
+            } else {
+                Text("Tap a block. Drag to move, pinch to zoom.", style = MaterialTheme.typography.bodySmall, color = hint, modifier = Modifier.padding(vertical = 8.dp))
+            }
+        }
+        Text(if (node != null) "Add a block after the selected one" else "Add a block", style = MaterialTheme.typography.labelMedium, color = hint)
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            NodeKind.entries.forEach { k -> Pill(k.label, false) { s.add(k) } }
+        }
+    }
+    EditDialogs(s, dialog) { dialog = 0 }
+}
