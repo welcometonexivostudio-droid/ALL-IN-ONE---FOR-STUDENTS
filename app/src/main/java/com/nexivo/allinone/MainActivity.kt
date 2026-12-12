@@ -48,7 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer, Signature, Equation, MindMap , FlowMaker }
+enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer, Signature, Equation, MindMap , FlowMaker , FlashMaker }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,6 +80,7 @@ fun AppRoot() {
         Screen.Signature -> SignatureScreen()
         Screen.Timer -> TimerScreen()
         Screen.FlowMaker -> FlowchartScreen(onBack = { screen = Screen.Home })
+        Screen.FlashMaker -> FlashcardScreen(onBack = { screen = Screen.Home })
         Screen.Calculator -> CalculatorScreen(
             onBack = { screen = Screen.Home },
             onConverter = { screen = Screen.Converter }
@@ -250,6 +251,14 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                         iconRes = R.drawable.ic_flow,
                         gradient = listOf(BrandTeal, BrandCoral)
                     ) { onOpen(Screen.FlowMaker) }
+                }
+                item {
+                    ToolCard(
+                        title = "Flashcard Creator",
+                        subtitle = "Custom Q&A cards for revision",
+                        iconRes = R.drawable.ic_cards,
+                        gradient = listOf(BrandCoral, BrandBlue)
+                    ) { onOpen(Screen.FlashMaker) }
                 }
             }
         }
