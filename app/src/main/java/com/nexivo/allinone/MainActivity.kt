@@ -48,7 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer, Signature, Equation, MindMap , FlowMaker , FlashMaker , DocConv , Annotator, Transcribe }
+enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer, Signature, Equation, MindMap , FlowMaker , FlashMaker , DocConv , Annotator }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,7 +73,6 @@ fun AppRoot() {
     }
 
     when (screen) {
-        Screen.Transcribe -> TranscribeScreen(onBack = { screen = Screen.Home })
         Screen.Home -> HomeScreen(onOpen = { screen = it })
         Screen.Ocr -> OcrScreen()
         Screen.MindMap -> MindMapScreen()
@@ -278,14 +277,6 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                         iconRes = R.drawable.ic_cards,
                         gradient = listOf(BrandCoral, BrandBlue)
                     ) { onOpen(Screen.FlashMaker) }
-                }
-                item {
-                    ToolCard(
-                        title = "Audio Transcription",
-                        subtitle = "Lectures and voice notes to text",
-                        iconRes = R.drawable.ic_mic,
-                        gradient = listOf(BrandBlue, BrandTeal)
-                    ) { onOpen(Screen.Transcribe) }
                 }
             }
         }
