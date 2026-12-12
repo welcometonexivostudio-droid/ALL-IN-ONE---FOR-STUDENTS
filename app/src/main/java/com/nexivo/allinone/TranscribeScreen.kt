@@ -217,6 +217,103 @@ private class TrState(val ctx: Context, val scope: CoroutineScope) {
     }
 }
 
+    // ---------- recorder (16 kHz mono AAC, about 14 MB per hour) ----------
+
+    @Suppress("DEPRECATION")
+    private fun newRecorder(): MediaRecorder = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(ctx) else MediaRecorder()
+
+    fun startRec() {
+        try {
+            val f = File(ctx.cacheDir, "rec_" + System.currentTimeMillis() + ".m4a")
+            val r = newRecorder()
+            r.setAudioSource(MediaRecorder.AudioSource.MIC)
+            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            r.setAudioChannels(1)
+            r.setAudioSamplingRate(16000)
+            r.setAudioEncodingBitRate(32000)
+            r.setOutputFile(f.absolutePath)
+            r.prepare(); r.start()
+            recFile = f; secs = 0; paused = false; msg = null; rec = r
+        } catch (e: Exception) {
+            msg = "Can't start recording: " + (e.message ?: "unknown error")
+        }
+    }
+
+    fun togglePause() {
+        val r = rec ?: return
+        if (Build.VERSION.SDK_INT >= 24) {
+            runCatching { if (paused) r.resume() else r.pause() }
+            paused = !paused
+        }
+    }
+
+    fun stopRec(send: Boolean) {
+        val r = rec ?: return
+        rec = null; paused = false
+        val ok = runCatching { r.stop() }.isSuccess
+        runCatching { r.release() }
+        val f = recFile
+        recFile = null
+        if (send && ok && f != null && f.length() > 0L) { transcribe(f, "recording.m4a", "audio/mp4", "Lecture " + trStamp()) }
+        else { f?.delete(); if (send) msg = "That recording was too short." }
+    }
+
+    // ---------- live dictation (phone speech recogniser, works offline if the language pack is installed) ----------
+
+    private fun again(r: SpeechRecognizer, i: Intent) {
+        Handler(Looper.getMainLooper()).postDelayed({ if (sr === r) { runCatching { r.startListening(i) } } }, 300)
+    }
+
+    fun startLive() {
+        if (!SpeechRecognizer.isRecognitionAvailable(ctx)) { msg = "Speech recognition isn't available on this phone."; return }
+        clear()
+        val r = SpeechRecognizer.createSpeechRecognizer(ctx)
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, when (lang) { "hi" -> "hi-IN"; "en" -> "en-IN"; else -> Locale.getDefault().toLanguageTag() })
+        }
+        r.setRecognitionListener(object : RecognitionListener {
+            override fun onResults(b: Bundle?) {
+                val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!t.isNullOrBlank()) { text = if (text.isBlank()) t else text.trimEnd() + " " + t }
+                partial = ""
+                again(r, intent)
+            }
+            override fun onPartialResults(b: Bundle?) {
+                partial = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
+            }
+            override fun onError(e: Int) {
+                partial = ""
+                if (sr !== r) return
+                if (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                    again(r, intent)
+                } else {
+                    msg = if (e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) "Microphone permission is needed." else "Dictation stopped (error $e)."
+                    stopLive(true)
+                }
+            }
+            override fun onReadyForSpeech(p: Bundle?) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(v: Float) {}
+            override fun onBufferReceived(b: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onEvent(t: Int, p: Bundle?) {}
+        })
+        sr = r
+        r.startListening(intent)
+    }
+
+    fun stopLive(keep: Boolean = true) {
+        val r = sr ?: return
+        sr = null; partial = ""
+        runCatching { r.stopListening(); r.destroy() }
+        if (keep && text.isNotBlank()) { if (curId == null) { begin("Dictation " + trStamp()) } else { persist() } }
+    }
+}
+
 @Composable
 fun TranscribeScreen(onBack: () -> Unit) {
     val context = LocalContext.current
