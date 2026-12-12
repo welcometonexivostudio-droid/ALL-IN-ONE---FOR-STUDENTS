@@ -1,6 +1,8 @@
 package com.nexivo.allinone
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
@@ -29,13 +31,14 @@ fun FlashcardScreen(onBack: () -> Unit) {
     var decks by remember { mutableStateOf(FlashStore.list(context)) }
     var openId by remember { mutableStateOf<String?>(null) }
     var studying by remember { mutableStateOf(false) }
+    var weak by remember { mutableStateOf(false) }
     fun save(d: FlashDeck) { FlashStore.save(context, d); decks = FlashStore.list(context) }
 
     val deck = decks.firstOrNull { it.id == openId }
     BackHandler(enabled = deck == null) { onBack() }
     when {
-        deck != null && studying -> StudyScreen(deck, { save(it) }) { studying = false }
-        deck != null -> DeckScreen(deck, { save(it) }, { studying = true }) { openId = null }
+        deck != null && studying -> StudyScreen(deck, weak, { save(it) }) { studying = false }
+        deck != null -> DeckScreen(deck, { save(it) }, { w -> weak = w; studying = true }) { openId = null }
         else -> DeckList(
             decks, { openId = it.id }, { save(it); openId = it.id },
             { FlashStore.delete(context, it.id); decks = FlashStore.list(context) }, onBack
@@ -162,7 +165,7 @@ private fun ImportDialog(dismiss: () -> Unit, import: (List<Pair<String, String>
 }
 
 @Composable
-private fun DeckScreen(deck: FlashDeck, save: (FlashDeck) -> Unit, study: () -> Unit, back: () -> Unit) {
+private fun DeckScreen(deck: FlashDeck, save: (FlashDeck) -> Unit, study: (Boolean) -> Unit, back: () -> Unit) {
     val context = LocalContext.current
     var editing by remember { mutableStateOf<FlashCard?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -170,12 +173,28 @@ private fun DeckScreen(deck: FlashDeck, save: (FlashDeck) -> Unit, study: () -> 
     var bulk by remember { mutableStateOf(false) }
     BackHandler { back() }
     val due = Flash.due(deck).size
+    var query by remember { mutableStateOf("") }
+    var renaming by remember { mutableStateOf(false) }
+    val shown = deck.cards.filter { query.isBlank() || it.q.contains(query, true) || it.a.contains(query, true) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u ->
+        if (u != null) {
+            val pairs = runCatching { Flash.parse(context.contentResolver.openInputStream(u)!!.bufferedReader().use { it.readText() }) }.getOrDefault(emptyList())
+            if (pairs.isEmpty()) FileUtils.toast(context, "No cards found. Use: question :: answer")
+            else {
+                var id = deck.nextId
+                save(deck.copy(cards = deck.cards + pairs.map { FlashCard(id++, it.first, it.second) }, nextId = id))
+                FileUtils.toast(context, "${pairs.size} cards added")
+            }
+        }
+    }
     val hint = MaterialTheme.colorScheme.onSurfaceVariant
 
     ToolScaffold(deck.name, back) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             IconPill("Card", R.drawable.ic_add) { adding = true }
             IconPill("Add many", R.drawable.ic_list_add) { bulk = true }
+            IconPill("Import file", R.drawable.ic_list_add) { pick.launch("text/*") }
+            IconPill("Rename", R.drawable.ic_edit) { renaming = true }
             IconPill("Share", R.drawable.ic_share, enabled = deck.cards.isNotEmpty()) {
                 val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                     type = "text/plain"
@@ -194,11 +213,16 @@ private fun DeckScreen(deck: FlashDeck, save: (FlashDeck) -> Unit, study: () -> 
         )
         ActionButton(
             if (due > 0) "Study $due due card(s)" else "Study all cards", R.drawable.ic_check,
-            Modifier.fillMaxWidth(), enabled = deck.cards.isNotEmpty(), onClick = study
+            Modifier.fillMaxWidth(), enabled = deck.cards.isNotEmpty(), onClick = { study(false) }
         )
+        if (Flash.weak(deck).isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            ActionButton("Practice ${Flash.weak(deck).size} weak card(s)", R.drawable.ic_reset, Modifier.fillMaxWidth()) { study(true) }
+        }
+        if (deck.cards.size > 5) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true, placeholder = { Text("Search cards") })
         LazyColumn(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (deck.cards.isEmpty()) item { Text("No cards yet. Tap Card or Add many.", color = hint) }
-            items(deck.cards, key = { it.id }) { c ->
+            items(shown, key = { it.id }) { c ->
                 Card(Modifier.fillMaxWidth().clickable { editing = c }) {
                     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
@@ -228,6 +252,16 @@ private fun DeckScreen(deck: FlashDeck, save: (FlashDeck) -> Unit, study: () -> 
             editing = null
         }
     }
+    if (renaming) {
+        var name by remember { mutableStateOf(deck.name) }
+        var color by remember { mutableIntStateOf(deck.color) }
+        AlertDialog(
+            onDismissRequest = { renaming = false }, title = { Text("Edit deck") },
+            text = { Column { OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true); ColorRow(color) { color = it } } },
+            confirmButton = { TextButton({ save(deck.copy(name = name.trim(), color = color)); renaming = false }, enabled = name.isNotBlank()) { Text("Save") } },
+            dismissButton = { TextButton({ renaming = false }) { Text("Cancel") } }
+        )
+    }
     if (bulk) ImportDialog({ bulk = false }) { pairs ->
         var id = deck.nextId
         val added = pairs.map { FlashCard(id++, it.first, it.second) }
@@ -237,11 +271,12 @@ private fun DeckScreen(deck: FlashDeck, save: (FlashDeck) -> Unit, study: () -> 
 }
 
 @Composable
-private fun StudyScreen(deck: FlashDeck, save: (FlashDeck) -> Unit, back: () -> Unit) {
-    val start = remember { Flash.due(deck).ifEmpty { deck.cards }.shuffled().map { it.id } }
+private fun StudyScreen(deck: FlashDeck, weak: Boolean, save: (FlashDeck) -> Unit, back: () -> Unit) {
+    val start = remember { (if (weak) Flash.weak(deck) else Flash.due(deck).ifEmpty { deck.cards }).shuffled().map { it.id } }
     var queue by remember { mutableStateOf(start) }
     var flipped by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf(false) }
+    var rev by remember { mutableStateOf(false) }
     var good by remember { mutableIntStateOf(0) }
     var again by remember { mutableIntStateOf(0) }
     val rot by animateFloatAsState(if (flipped) 180f else 0f, tween(380), label = "flip")
@@ -270,7 +305,10 @@ private fun StudyScreen(deck: FlashDeck, save: (FlashDeck) -> Unit, back: () -> 
                 progress = { (start.size - queue.size).coerceAtLeast(0) / start.size.toFloat() },
                 modifier = Modifier.fillMaxWidth()
             )
-            Text("${queue.size} left · Level ${card.box}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(vertical = 6.dp))
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${queue.size} left · Level ${card.box}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                Pill(if (rev) "Answer first" else "Question first", rev) { rev = !rev; flipped = false }
+            }
             Card(
                 Modifier.fillMaxWidth().weight(1f)
                     .graphicsLayer { rotationY = rot; cameraDistance = 14f * density }
@@ -285,8 +323,8 @@ private fun StudyScreen(deck: FlashDeck, save: (FlashDeck) -> Unit, back: () -> 
                         Modifier.verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(if (rot > 90f) "ANSWER" else "QUESTION", style = MaterialTheme.typography.labelMedium)
-                        Text(if (rot > 90f) card.a else card.q, fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Text(if ((rot > 90f) != rev) "ANSWER" else "QUESTION", style = MaterialTheme.typography.labelMedium)
+                        Text(if ((rot > 90f) != rev) card.a else card.q, fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                         if (hint && rot <= 90f && card.hint.isNotBlank()) Text("Hint: ${card.hint}", textAlign = TextAlign.Center)
                     }
                 }

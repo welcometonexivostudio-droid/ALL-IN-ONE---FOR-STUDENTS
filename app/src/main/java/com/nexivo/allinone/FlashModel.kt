@@ -22,6 +22,7 @@ object Flash {
 
     fun due(d: FlashDeck, now: Long = System.currentTimeMillis()) = d.cards.filter { it.due <= now }
     fun mastered(d: FlashDeck) = d.cards.count { it.box >= 4 }
+    fun weak(d: FlashDeck) = d.cards.filter { it.wrong > 0 && it.box < 2 }
 
     /** grade: 0 = again, 1 = good, 2 = easy. Leitner boxes with growing gaps. */
     fun rate(c: FlashCard, grade: Int, now: Long = System.currentTimeMillis()): FlashCard {
