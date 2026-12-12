@@ -26,6 +26,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.min
@@ -36,6 +39,7 @@ fun FlowchartScreen(onBack: () -> Unit) {
     var open by remember { mutableStateOf<Flowchart?>(null) }
     var charts by remember { mutableStateOf(FlowStore.list(context)) }
     var ask by remember { mutableStateOf<Flowchart?>(null) }
+    var typing by remember { mutableStateOf(false) }
     BackHandler(enabled = open == null) { onBack() }
     val c = open
     if (c != null) {
@@ -48,6 +52,9 @@ fun FlowchartScreen(onBack: () -> Unit) {
                         val start = FlowNode(1, NodeKind.TERMINAL, "Start", 0f, 0f, 140f, 56f, FlowPalette.forKind(NodeKind.TERMINAL))
                         open = Flowchart(newFlowId(), "Untitled flowchart", listOf(start), emptyList(), 2)
                     }
+                }
+                item {
+                    ActionButton("Type steps, get a flowchart", R.drawable.ic_magic, Modifier.fillMaxWidth()) { typing = true }
                 }
                 item {
                     Text("Start from a template", style = MaterialTheme.typography.titleSmall)
@@ -73,6 +80,20 @@ fun FlowchartScreen(onBack: () -> Unit) {
             }
         }
     }
+    if (typing) {
+        var src by remember { mutableStateOf("Start\nInput number n\nn mod 2 = 0? | 5\nPrint Even | 6\nPrint Odd\nEnd") }
+        AlertDialog(
+            onDismissRequest = { typing = false }, title = { Text("Type your steps") },
+            text = {
+                Column {
+                    OutlinedTextField(src, { src = it }, Modifier.fillMaxWidth(), minLines = 6)
+                    Text("One block per line. End a question with ?  Use | 5 to jump to line 5 (for a question, that is the No arrow).", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                }
+            },
+            confirmButton = { TextButton({ if (src.isNotBlank()) { open = flowFromText("My flowchart", src); typing = false } }) { Text("Create") } },
+            dismissButton = { TextButton({ typing = false }) { Text("Cancel") } }
+        )
+    }
     ask?.let { d ->
         AlertDialog(onDismissRequest = { ask = null }, title = { Text("Delete \"${d.name}\"?") },
             confirmButton = { TextButton({ FlowStore.delete(context, d.id); charts = FlowStore.list(context); ask = null }) { Text("Delete") } },
@@ -96,6 +117,7 @@ private fun Thumb(c: Flowchart) {
 private class FlowState(initial: Flowchart) {
     var chart by mutableStateOf(initial)
     var undo by mutableStateOf<List<Flowchart>>(emptyList())
+    var redo by mutableStateOf<List<Flowchart>>(emptyList())
     var sel by mutableStateOf<Long?>(null)
     var selEdge by mutableStateOf<Long?>(null)
     var link by mutableStateOf<Long?>(null)
@@ -103,11 +125,22 @@ private class FlowState(initial: Flowchart) {
     var pan by mutableStateOf(Offset.Zero)
     var view by mutableStateOf(IntSize.Zero)
 
-    fun push() { undo = (undo + chart).takeLast(60) }
+    fun push() { undo = (undo + chart).takeLast(60); redo = emptyList() }
     fun commit(c: Flowchart) { push(); chart = c }
     fun undoLast() {
         if (undo.isEmpty()) return
+        redo = redo + chart
         chart = undo.last(); undo = undo.dropLast(1); sel = null; selEdge = null
+    }
+    fun redoLast() {
+        if (redo.isEmpty()) return
+        undo = undo + chart
+        chart = redo.last(); redo = redo.dropLast(1); sel = null; selEdge = null
+    }
+    fun dup(id: Long) {
+        val n = chart.nodes.firstOrNull { it.id == id } ?: return
+        commit(chart.copy(nodes = chart.nodes + n.copy(id = chart.nextId, x = n.x + 40f, y = n.y + 40f), nextId = chart.nextId + 1))
+        sel = chart.nextId - 1
     }
     fun fit(c: Flowchart = chart) {
         if (view.width == 0) return
@@ -268,6 +301,22 @@ private fun FlowEditor(initial: Flowchart, onClose: (Flowchart) -> Unit) {
     var dialog by remember { mutableIntStateOf(0) }
     var saved by remember { mutableStateOf<SavedFile?>(null) }
     BackHandler { onClose(s.chart) }
+    LaunchedEffect(s.chart) {
+        val snap = s.chart
+        delay(700)
+        withContext(Dispatchers.IO) { runCatching { FlowStore.save(context, snap) } }
+    }
+    val pdfOut = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { u ->
+        if (u != null) {
+            val snap = s.chart
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching { context.contentResolver.openOutputStream(u)!!.use { FlowRender.exportPdf(snap, it) } }.isSuccess
+                }
+                FileUtils.toast(context, if (ok) "PDF saved" else "Couldn't save the PDF")
+            }
+        }
+    }
     LaunchedEffect(s.view) { if (s.view.width > 0 && s.zoom == 1f && s.pan == Offset.Zero) s.fit() }
 
     fun export() {
@@ -292,10 +341,12 @@ private fun FlowEditor(initial: Flowchart, onClose: (Flowchart) -> Unit) {
     ToolScaffold(s.chart.name, { onClose(s.chart) }) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             IconPill("Undo", R.drawable.ic_undo, enabled = s.undo.isNotEmpty()) { s.undoLast() }
+            Pill("Redo", false, s.redo.isNotEmpty()) { s.redoLast() }
             IconPill("Fit", R.drawable.ic_fit) { s.fit() }
             IconPill("Auto-layout", R.drawable.ic_magic) { val n = autoLayout(s.chart); s.commit(n); s.fit(n) }
             IconPill("Rename", R.drawable.ic_edit) { dialog = 3 }
             IconPill("Save image", R.drawable.ic_download) { export() }
+            IconPill("Save PDF", R.drawable.ic_download) { pdfOut.launch(PdfTools.safeName(s.chart.name, "flowchart") + ".pdf") }
         }
         saved?.let { f ->
             ResultCard("Saved to gallery", "Pictures / All in One / Flowcharts", null,
@@ -312,6 +363,7 @@ private fun FlowEditor(initial: Flowchart, onClose: (Flowchart) -> Unit) {
             } else if (node != null) {
                 IconPill("Edit", R.drawable.ic_edit) { dialog = 1 }
                 IconPill("Connect", R.drawable.ic_link) { s.link = node.id }
+                Pill("Duplicate", false) { s.dup(node.id) }
                 IconPill("Delete", R.drawable.ic_trash) { s.remove(node.id) }
             } else if (edge != null) {
                 IconPill("Label", R.drawable.ic_label) { dialog = 2 }

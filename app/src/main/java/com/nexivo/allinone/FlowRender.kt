@@ -36,15 +36,28 @@ object FlowRender {
     fun hitNode(c: Flowchart, x: Float, y: Float): FlowNode? =
         c.nodes.lastOrNull { abs(x - it.x) <= it.w / 2 && abs(y - it.y) <= it.h / 2 }
 
+    /** Back-arrows (target above source) bow out sideways instead of cutting through blocks. */
+    fun bend(a: FlowNode, b: FlowNode): PointF? {
+        if (b.y >= a.y - 10f) return null
+        return PointF((a.x + b.x) / 2 + 2 * (max(a.w, b.w) / 2 + 70f), (a.y + b.y) / 2)
+    }
+
+    private fun curve(p: PointF, k: PointF, q: PointF, t: Float): PointF {
+        val u = 1 - t
+        return PointF(u * u * p.x + 2 * u * t * k.x + t * t * q.x, u * u * p.y + 2 * u * t * k.y + t * t * q.y)
+    }
+
     fun hitEdge(c: Flowchart, x: Float, y: Float, tol: Float): FlowEdge? {
         val byId = c.nodes.associateBy { it.id }
         return c.edges.lastOrNull { e ->
             val a = byId[e.from] ?: return@lastOrNull false
             val b = byId[e.to] ?: return@lastOrNull false
             if (a.id == b.id) return@lastOrNull false
-            val p = boundary(a, b.x, b.y)
-            val q = boundary(b, a.x, a.y)
-            distToSegment(x, y, p, q) <= tol
+            val k = bend(a, b)
+            val p = if (k != null) boundary(a, k.x, k.y) else boundary(a, b.x, b.y)
+            val q = if (k != null) boundary(b, k.x, k.y) else boundary(b, a.x, a.y)
+            if (k == null) distToSegment(x, y, p, q) <= tol
+            else (0 until 20).any { i -> distToSegment(x, y, curve(p, k, q, i / 20f), curve(p, k, q, (i + 1) / 20f)) <= tol }
         }
     }
 
@@ -160,8 +173,9 @@ object FlowRender {
     }
 
     private fun drawEdge(canvas: Canvas, e: FlowEdge, a: FlowNode, b: FlowNode, dark: Boolean, selected: Boolean) {
-        val p = boundary(a, b.x, b.y)
-        val q = boundary(b, a.x, a.y)
+        val k = bend(a, b)
+        val p = if (k != null) boundary(a, k.x, k.y) else boundary(a, b.x, b.y)
+        val q = if (k != null) boundary(b, k.x, k.y) else boundary(b, a.x, a.y)
         val ink = when {
             selected -> 0xFF22D3EE.toInt()
             dark -> 0xFFCBD5E1.toInt()
@@ -172,10 +186,12 @@ object FlowRender {
             strokeCap = Paint.Cap.ROUND
             if (e.dashed) pathEffect = DashPathEffect(floatArrayOf(12f, 8f), 0f)
         }
-        val angle = atan2(q.y - p.y, q.x - p.x)
+        val angle = if (k != null) atan2(q.y - k.y, q.x - k.x) else atan2(q.y - p.y, q.x - p.x)
         val head = 13f
-        // stop the line at the arrow base so a dashed line doesn't poke through the tip
-        canvas.drawLine(p.x, p.y, q.x - cos(angle) * head * 0.6f, q.y - sin(angle) * head * 0.6f, paint)
+        val ex = q.x - cos(angle) * head * 0.6f
+        val ey = q.y - sin(angle) * head * 0.6f
+        if (k != null) canvas.drawPath(Path().apply { moveTo(p.x, p.y); quadTo(k.x, k.y, ex, ey) }, paint)
+        else canvas.drawLine(p.x, p.y, ex, ey, paint)
         val arrow = Path().apply {
             moveTo(q.x, q.y)
             lineTo(q.x - head * cos(angle - 0.45f), q.y - head * sin(angle - 0.45f))
@@ -189,12 +205,11 @@ object FlowRender {
                 color = if (dark) Color.WHITE else 0xFF1E293B.toInt(); textSize = 13f
                 textAlign = Paint.Align.CENTER; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
-            val mx = (p.x + q.x) / 2
-            val my = (p.y + q.y) / 2
+            val m = if (k != null) curve(p, k, q, 0.5f) else PointF((p.x + q.x) / 2, (p.y + q.y) / 2)
             val w = t.measureText(e.label) / 2 + 8f
             val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (dark) 0xFF0F172A.toInt() else Color.WHITE }
-            canvas.drawRoundRect(RectF(mx - w, my - 11f, mx + w, my + 11f), 11f, 11f, bg)
-            canvas.drawText(e.label, mx, my + 5f, t)
+            canvas.drawRoundRect(RectF(m.x - w, m.y - 11f, m.x + w, m.y + 11f), 11f, 11f, bg)
+            canvas.drawText(e.label, m.x, m.y + 5f, t)
         }
     }
 

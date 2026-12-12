@@ -136,7 +136,12 @@ fun autoLayout(c: Flowchart): Flowchart {
 
     val placed = HashMap<Long, Pair<Float, Float>>()
     var y = 0f
-    c.nodes.groupBy { level[it.id]!! }.toSortedMap().values.forEach { row ->
+    val par = c.edges.groupBy { it.to }
+    c.nodes.groupBy { level[it.id]!! }.toSortedMap().values.forEach { raw ->
+        val row = raw.sortedBy { n ->
+            val xs = par[n.id].orEmpty().mapNotNull { e -> placed[e.from]?.let { it.first + if (e.label == "No") 1f else 0f } }
+            if (xs.isEmpty()) Float.MAX_VALUE else xs.average().toFloat()
+        }
         val rowH = row.maxOf { it.h }
         val total = row.sumOf { it.w.toDouble() }.toFloat() + 70f * (row.size - 1)
         var x = -total / 2
@@ -144,6 +149,37 @@ fun autoLayout(c: Flowchart): Flowchart {
         y += rowH + 80f
     }
     return c.copy(nodes = c.nodes.map { n -> placed[n.id]?.let { n.copy(x = it.first, y = it.second) } ?: n })
+}
+
+/** One line = one block. A "?" ends a decision. "| 5" jumps to line 5 (for a decision, that is the No branch). */
+fun flowFromText(name: String, src: String): Flowchart {
+    val b = Build()
+    val rows = src.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(40).map { line ->
+        val m = Regex("^(.*?)\\s*\\|\\s*(\\d+)\\s*$").find(line)
+        val text = (m?.groupValues?.get(1) ?: line).trim()
+        val low = text.lowercase()
+        val kind = when {
+            text.endsWith("?") -> NodeKind.DECISION
+            listOf("start", "begin", "end", "stop").any { low.startsWith(it) } -> NodeKind.TERMINAL
+            listOf("input", "read", "print", "output", "display", "enter").any { low.startsWith(it) } -> NodeKind.IO
+            else -> NodeKind.PROCESS
+        }
+        Triple(b.node(kind, text), kind, m?.groupValues?.get(2)?.toIntOrNull())
+    }
+    rows.forEachIndexed { i, (id, kind, jump) ->
+        val next = rows.getOrNull(i + 1)?.first
+        val target = jump?.let { rows.getOrNull(it - 1)?.first }
+        val back = jump != null && jump <= i + 1
+        if (kind == NodeKind.DECISION) {
+            if (next != null) b.edge(id, next, "Yes")
+            val no = target ?: rows.last().first
+            if (no != id) b.edge(id, no, "No", back)
+        } else {
+            val to = target ?: next
+            if (to != null) b.edge(id, to, "", back)
+        }
+    }
+    return b.done(name.ifBlank { "My flowchart" })
 }
 
 private class Build {
