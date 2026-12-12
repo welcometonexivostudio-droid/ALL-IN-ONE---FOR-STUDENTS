@@ -48,7 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer }
+enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer, Signature }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,6 +75,7 @@ fun AppRoot() {
     when (screen) {
         Screen.Home -> HomeScreen(onOpen = { screen = it })
         Screen.Ocr -> OcrScreen()
+        Screen.Signature -> SignatureScreen()
         Screen.Timer -> TimerScreen()
         Screen.Calculator -> CalculatorScreen(
             onBack = { screen = Screen.Home },
@@ -206,6 +207,14 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                         iconRes = R.drawable.ic_image_to_pdf,
                         gradient = listOf(BrandBlue, BrandCoral)
                     ) { onOpen(Screen.Ocr) }
+                }
+                item {
+                    ToolCard(
+                        title = "Signature Maker",
+                        subtitle = "Draw, type or upload, PNG",
+                        iconRes = R.drawable.ic_signature,
+                        gradient = listOf(BrandCoral, BrandBlue)
+                    ) { onOpen(Screen.Signature) }
                 }
                 item {
                     ToolCard(
