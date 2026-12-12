@@ -48,7 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer, Signature, Equation, MindMap , FlowMaker , FlashMaker, Transcribe }
+enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer, Signature, Equation, MindMap , FlowMaker , FlashMaker, Transcribe , DocConv }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,6 +79,7 @@ fun AppRoot() {
         Screen.Equation -> EquationScreen()
         Screen.Signature -> SignatureScreen()
         Screen.Timer -> TimerScreen()
+        Screen.DocConv -> DocConvertScreen(onBack = { screen = Screen.Home })
         Screen.FlowMaker -> FlowchartScreen(onBack = { screen = Screen.Home })
         Screen.FlashMaker -> FlashcardScreen(onBack = { screen = Screen.Home })
         Screen.Transcribe -> TranscribeScreen(onBack = { screen = Screen.Home })
@@ -244,6 +245,14 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                         iconRes = R.drawable.ic_timer,
                         gradient = listOf(BrandTeal, BrandOrange)
                     ) { onOpen(Screen.Timer) }
+                }
+                item {
+                    ToolCard(
+                        title = "Document Converter",
+                        subtitle = "DOCX, PPTX, XLSX, PDF and more",
+                        iconRes = R.drawable.ic_swap,
+                        gradient = listOf(BrandBlue, BrandOrange)
+                    ) { onOpen(Screen.DocConv) }
                 }
                 item {
                     ToolCard(

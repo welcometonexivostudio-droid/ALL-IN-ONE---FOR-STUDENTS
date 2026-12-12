@@ -52,6 +52,9 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    packaging {
+        resources { excludes += setOf("META-INF/versions/**", "META-INF/DEPENDENCIES") }
+    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -59,6 +62,7 @@ android {
 }
 
 dependencies {
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
     implementation("androidx.core:core-ktx:1.13.1")
