@@ -79,6 +79,7 @@ fun AppRoot() {
         Screen.Equation -> EquationScreen()
         Screen.Signature -> SignatureScreen()
         Screen.Timer -> TimerScreen()
+        Screen.FlowMaker -> FlowchartScreen(onBack = { screen = Screen.Home })
         Screen.Calculator -> CalculatorScreen(
             onBack = { screen = Screen.Home },
             onConverter = { screen = Screen.Converter }
@@ -241,6 +242,14 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                         iconRes = R.drawable.ic_timer,
                         gradient = listOf(BrandTeal, BrandOrange)
                     ) { onOpen(Screen.Timer) }
+                }
+                item {
+                    ToolCard(
+                        title = "Flowchart Maker",
+                        subtitle = "Process, science and logic charts",
+                        iconRes = R.drawable.ic_flow,
+                        gradient = listOf(BrandTeal, BrandCoral)
+                    ) { onOpen(Screen.FlowMaker) }
                 }
             }
         }

@@ -1,0 +1,260 @@
+package com.nexivo.allinone
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.min
+
+@Composable
+fun FlowchartScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf<Flowchart?>(null) }
+    var charts by remember { mutableStateOf(FlowStore.list(context)) }
+    var ask by remember { mutableStateOf<Flowchart?>(null) }
+    BackHandler(enabled = open == null) { onBack() }
+    val c = open
+    if (c != null) {
+        FlowEditor(c) { FlowStore.save(context, it); charts = FlowStore.list(context); open = null }
+    } else {
+        ToolScaffold("Flowchart Maker", onBack) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item {
+                    ActionButton("New blank flowchart", R.drawable.ic_add, Modifier.fillMaxWidth()) {
+                        val start = FlowNode(1, NodeKind.TERMINAL, "Start", 0f, 0f, 140f, 56f, FlowPalette.forKind(NodeKind.TERMINAL))
+                        open = Flowchart(newFlowId(), "Untitled flowchart", listOf(start), emptyList(), 2)
+                    }
+                }
+                item {
+                    Text("Start from a template", style = MaterialTheme.typography.titleSmall)
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowTemplates.names.forEachIndexed { i, n -> Pill(n, false) { open = FlowTemplates.create(i) } }
+                    }
+                }
+                item { Text("My flowcharts", style = MaterialTheme.typography.titleSmall) }
+                if (charts.isEmpty()) item { Text("Nothing yet. Charts save automatically.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                items(charts, key = { it.id }) { ch ->
+                    Card(Modifier.fillMaxWidth().clickable { open = ch }) {
+                        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Thumb(ch)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(ch.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text("${ch.nodes.size} blocks · ${ch.edges.size} arrows", style = MaterialTheme.typography.bodySmall)
+                            }
+                            IconButton(onClick = { ask = ch }) { Icon(painterResource(R.drawable.ic_trash), "Delete") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    ask?.let { d ->
+        AlertDialog(onDismissRequest = { ask = null }, title = { Text("Delete \"${d.name}\"?") },
+            confirmButton = { TextButton({ FlowStore.delete(context, d.id); charts = FlowStore.list(context); ask = null }) { Text("Delete") } },
+            dismissButton = { TextButton({ ask = null }) { Text("Cancel") } })
+    }
+}
+
+@Composable
+private fun Thumb(c: Flowchart) {
+    Canvas(Modifier.size(96.dp, 68.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFF1F5F9))) {
+        val b = FlowRender.bounds(c)
+        val k = min(size.width / (b.width() + 30f), size.height / (b.height() + 30f))
+        drawIntoCanvas {
+            val n = it.nativeCanvas
+            n.save(); n.translate(size.width / 2 - b.centerX() * k, size.height / 2 - b.centerY() * k); n.scale(k, k)
+            FlowRender.draw(n, c); n.restore()
+        }
+    }
+}
+
+private class FlowState(initial: Flowchart) {
+    var chart by mutableStateOf(initial)
+    var undo by mutableStateOf<List<Flowchart>>(emptyList())
+    var sel by mutableStateOf<Long?>(null)
+    var selEdge by mutableStateOf<Long?>(null)
+    var link by mutableStateOf<Long?>(null)
+    var zoom by mutableFloatStateOf(1f)
+    var pan by mutableStateOf(Offset.Zero)
+    var view by mutableStateOf(IntSize.Zero)
+
+    fun push() { undo = (undo + chart).takeLast(60) }
+    fun commit(c: Flowchart) { push(); chart = c }
+    fun undoLast() {
+        if (undo.isEmpty()) return
+        chart = undo.last(); undo = undo.dropLast(1); sel = null; selEdge = null
+    }
+    fun fit(c: Flowchart = chart) {
+        if (view.width == 0) return
+        val b = FlowRender.bounds(c)
+        zoom = min(view.width / (b.width() + 120f), view.height / (b.height() + 120f)).coerceIn(0.2f, 1.4f)
+        pan = Offset(view.width / 2f - b.centerX() * zoom, view.height / 2f - b.centerY() * zoom)
+    }
+    private fun yesNo(from: Long): String =
+        if (chart.nodes.firstOrNull { it.id == from }?.kind != NodeKind.DECISION) ""
+        else when (chart.edges.count { it.from == from }) { 0 -> "Yes"; 1 -> "No"; else -> "" }
+
+    fun connect(a: Long, b: Long) {
+        if (a == b || chart.edges.any { it.from == a && it.to == b }) return
+        commit(chart.copy(edges = chart.edges + FlowEdge(chart.nextId, a, b, yesNo(a)), nextId = chart.nextId + 1))
+        sel = b; selEdge = null
+    }
+    fun add(kind: NodeKind) {
+        val id = chart.nextId
+        val p = chart.nodes.firstOrNull { it.id == sel }
+        val x = p?.x ?: ((view.width / 2f - pan.x) / zoom)
+        val y = if (p != null) p.y + p.h / 2 + 80f + kind.defH / 2 else (view.height / 2f - pan.y) / zoom
+        val node = FlowNode(id, kind, kind.label, x, y, kind.defW, kind.defH, FlowPalette.forKind(kind))
+        var next = chart.copy(nodes = chart.nodes + node, nextId = id + 1)
+        if (p != null && kind != NodeKind.NOTE)
+            next = next.copy(edges = next.edges + FlowEdge(next.nextId, p.id, id, yesNo(p.id)), nextId = next.nextId + 1)
+        commit(next); sel = id; selEdge = null
+    }
+    fun edit(id: Long, f: (FlowNode) -> FlowNode) =
+        commit(chart.copy(nodes = chart.nodes.map { if (it.id == id) f(it) else it }))
+    fun editEdge(id: Long, f: (FlowEdge) -> FlowEdge) =
+        commit(chart.copy(edges = chart.edges.map { if (it.id == id) f(it) else it }))
+    fun remove(id: Long) {
+        commit(chart.copy(nodes = chart.nodes.filterNot { it.id == id }, edges = chart.edges.filterNot { it.from == id || it.to == id }))
+        sel = null
+    }
+    fun move(id: Long, d: Offset) {
+        chart = chart.copy(nodes = chart.nodes.map { if (it.id == id) it.copy(x = it.x + d.x, y = it.y + d.y) else it })
+    }
+    /** Returns true when an already-selected block was tapped (open its editor). */
+    fun tap(w: Offset, hit: FlowNode?): Boolean {
+        val from = link
+        if (from != null) { if (hit != null) connect(from, hit.id); link = null; return false }
+        if (hit != null) { val again = hit.id == sel; sel = hit.id; selEdge = null; return again }
+        selEdge = FlowRender.hitEdge(chart, w.x, w.y, 16f / zoom)?.id; sel = null
+        return false
+    }
+}
+
+@Composable
+private fun FlowCanvas(s: FlowState, dark: Boolean, grid: Color, onEdit: () -> Unit) {
+    Canvas(
+        Modifier.fillMaxSize().onSizeChanged { s.view = it }.pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                val w0 = Offset((down.position.x - s.pan.x) / s.zoom, (down.position.y - s.pan.y) / s.zoom)
+                val hit = FlowRender.hitNode(s.chart, w0.x, w0.y)
+                var moved = false
+                var multi = false
+                var drag = false
+                var last = down.position
+                while (true) {
+                    val ev = awaitPointerEvent()
+                    val held = ev.changes.filter { it.pressed }
+                    if (held.isEmpty()) break
+                    if (held.size > 1) {
+                        multi = true
+                        val c = ev.calculateCentroid()
+                        val z = (s.zoom * ev.calculateZoom()).coerceIn(0.2f, 4f)
+                        s.pan = c - (c - s.pan) * (z / s.zoom) + ev.calculatePan()
+                        s.zoom = z
+                    } else if (!multi) {
+                        val ch = held.first()
+                        if (ch.positionChanged()) {
+                            val d = ch.position - last
+                            if (!moved && (ch.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                moved = true
+                                if (hit != null && s.link == null) { drag = true; s.push(); s.sel = hit.id; s.selEdge = null }
+                            }
+                            if (moved) { if (drag && hit != null) s.move(hit.id, d / s.zoom) else s.pan += d }
+                            last = ch.position
+                        }
+                    }
+                    ev.changes.forEach { it.consume() }
+                }
+                if (!moved && !multi && s.tap(w0, hit)) onEdit()
+            }
+        }
+    ) {
+        if (s.zoom > 0.45f) {
+            val g = 32f * s.zoom
+            var x = ((s.pan.x % g) + g) % g
+            while (x < size.width) {
+                var y = ((s.pan.y % g) + g) % g
+                while (y < size.height) { drawCircle(grid, 1.6f, Offset(x, y)); y += g }
+                x += g
+            }
+        }
+        drawIntoCanvas {
+            val n = it.nativeCanvas
+            n.save(); n.translate(s.pan.x, s.pan.y); n.scale(s.zoom, s.zoom)
+            FlowRender.draw(n, s.chart, dark, s.sel, s.selEdge, s.link)
+            n.restore()
+        }
+    }
+}
+
+@Composable
+private fun EditDialogs(s: FlowState, dialog: Int, close: () -> Unit) {
+    val node = s.chart.nodes.firstOrNull { it.id == s.sel }
+    val edge = s.chart.edges.firstOrNull { it.id == s.selEdge }
+    if (dialog == 1 && node != null) {
+        var text by remember(node.id) { mutableStateOf(node.text) }
+        var color by remember(node.id) { mutableIntStateOf(node.color) }
+        AlertDialog(
+            onDismissRequest = close, title = { Text("Edit block") },
+            text = {
+                Column {
+                    OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Text") })
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FlowPalette.colors.forEach { c ->
+                            Box(Modifier.size(32.dp).clip(CircleShape).background(Color(c))
+                                .border(if (c == color) 3.dp else 1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                .clickable { color = c })
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton({ s.edit(node.id) { it.copy(text = text.trim(), color = color) }; close() }) { Text("Done") } },
+            dismissButton = { TextButton(close) { Text("Cancel") } }
+        )
+    }
+    if (dialog == 2 && edge != null) {
+        var label by remember(edge.id) { mutableStateOf(edge.label) }
+        AlertDialog(
+            onDismissRequest = close, title = { Text("Arrow label") },
+            text = { OutlinedTextField(label, { label = it }, Modifier.fillMaxWidth(), singleLine = true) },
+            confirmButton = { TextButton({ s.editEdge(edge.id) { it.copy(label = label.trim()) }; close() }) { Text("Done") } },
+            dismissButton = { TextButton(close) { Text("Cancel") } }
+        )
+    }
+    if (dialog == 3) {
+        var name by remember { mutableStateOf(s.chart.name) }
+        AlertDialog(
+            onDismissRequest = close, title = { Text("Rename flowchart") },
+            text = { OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true) },
+            confirmButton = { TextButton({ if (name.isNotBlank()) s.commit(s.chart.copy(name = name.trim())); close() }) { Text("Done") } },
+            dismissButton = { TextButton(close) { Text("Cancel") } }
+        )
+    }
+}
