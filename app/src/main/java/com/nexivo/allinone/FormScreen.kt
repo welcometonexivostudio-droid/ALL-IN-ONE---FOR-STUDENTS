@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -44,7 +46,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 enum class FormTool(val label: String) {
-    PAN("Pan"), EDIT("Edit"), TEXT("Text"), DATE("Date"), TICK("Tick"), CROSS("Cross"), SIGN("Sign")
+    PAN("Pan"), EDIT("Edit"), FIELDS("Fields"), TEXT("Text"), DATE("Date"), TICK("Tick"), CROSS("Cross"), SIGN("Sign")
 }
 
 private val FormInk = listOf(0xFF111111, 0xFF1A4FD6, 0xFFD32F2F).map { it.toInt() }
@@ -73,6 +75,11 @@ fun FormFillerScreen(onBack: () -> Unit) {
     var signAt by remember { mutableStateOf<PointF?>(null) }
     var textAt by remember { mutableStateOf<PointF?>(null) }
     var dlg by remember { mutableIntStateOf(0) }
+    var fields by remember { mutableStateOf<List<FieldBox>>(emptyList()) }
+    var fieldAt by remember { mutableStateOf<FieldBox?>(null) }
+    var quick by remember { mutableStateOf<String?>(null) }
+    var profDlg by remember { mutableStateOf(false) }
+    var prof by remember { mutableStateOf(listOf("name", "email", "phone", "addr").map { prefs.getString("ff_$it", "") ?: "" }) }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf<SavedFile?>(null) }
@@ -95,6 +102,11 @@ fun FormFillerScreen(onBack: () -> Unit) {
             if (n > 0) {
                 src?.delete(); src = f; pages = n; cur = 0; page = null; sel = -1
                 marks.clear(); saved = null; message = null
+                fields = emptyList()
+                scope.launch {
+                    fields = withContext(Dispatchers.IO) { FormFields.load(context, f) }
+                    if (fields.isNotEmpty()) tool = FormTool.FIELDS
+                }
                 name = FileUtils.displayName(context, u, "form.pdf")
             } else {
                 f.delete(); message = "Couldn't open this PDF. It may be password protected."
@@ -151,6 +163,28 @@ fun FormFillerScreen(onBack: () -> Unit) {
 
     val items = marks[cur].orEmpty()
     val asp = page?.let { it.width / it.height.toFloat() } ?: 0.7f
+    fun fieldFill(f: FieldBox, t: String) {
+        val s = minOf(f.h / asp * 0.62f, f.w / (0.55f * t.length.coerceAtLeast(1)), 0.08f)
+        marks[cur] = marks[cur].orEmpty().filterNot {
+            it.kind == FormKind.TEXT && it.x in (f.x - 0.01f)..(f.x + f.w) && it.y in (f.y - 0.02f)..(f.y + f.h)
+        }
+        add(FormItem(FormKind.TEXT, f.x + 0.004f, (f.y + (f.h - s * 1.25f * asp) / 2).coerceAtLeast(0f), s, t, color))
+    }
+    fun fieldTap(q: PointF) {
+        val f = fields.firstOrNull { it.page == cur && q.x in it.x..(it.x + it.w) && q.y in it.y..(it.y + it.h) } ?: return
+        if (f.checkbox) {
+            val s = minOf(f.w, f.h / asp) * 0.9f
+            val at = marks[cur].orEmpty()
+            val ex = at.indexOfFirst {
+                it.kind == FormKind.CHECK && it.x in (f.x - 0.01f)..(f.x + f.w) && it.y in (f.y - 0.01f)..(f.y + f.h)
+            }
+            marks[cur] = if (ex >= 0) at.filterIndexed { i, _ -> i != ex }
+            else at + FormItem(FormKind.CHECK, f.x + (f.w - s) / 2, f.y + (f.h - s * asp) / 2, s, "", color)
+        } else {
+            val v = quick
+            if (v != null) fieldFill(f, v) else { fieldAt = f; dlg = 3 }
+        }
+    }
     val hint = MaterialTheme.colorScheme.onSurfaceVariant
     DisposableEffect(Unit) { onDispose { src?.delete() } }
 
@@ -189,6 +223,21 @@ fun FormFillerScreen(onBack: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 listOf(1f, 2f, 3f).forEach { z -> Pill("${z.toInt()}x", zoom == z) { zoom = z } }
             }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Name", "Email", "Phone", "Address").forEachIndexed { i, l ->
+                    if (prof[i].isNotBlank()) Pill(l, quick == prof[i]) {
+                        quick = if (quick == prof[i]) null else prof[i]
+                        if (quick != null && tool != FormTool.FIELDS && tool != FormTool.TEXT)
+                            tool = if (fields.isEmpty()) FormTool.TEXT else FormTool.FIELDS
+                    }
+                }
+                Pill("Quick fill details", false) { profDlg = true }
+            }
+            if (tool == FormTool.FIELDS) Text(
+                if (fields.isEmpty()) "No fillable fields found in this PDF. Use Text, Date or Tick instead."
+                else "${fields.count { it.page == cur }} fields on this page (${fields.size} in total). Tap one to fill it.",
+                style = MaterialTheme.typography.bodySmall, color = hint
+            )
             Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
                 val bmp = page
                 if (bmp == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -203,7 +252,8 @@ fun FormFillerScreen(onBack: () -> Unit) {
                                         val q = nrm(o, size)
                                         when (tool) {
                                             FormTool.EDIT -> { sel = FormDraw.hit(marks[cur].orEmpty(), q, size.width.toFloat(), size.height.toFloat(), sig) }
-                                            FormTool.TEXT -> { textAt = q; dlg = 1 }
+                                            FormTool.TEXT -> { val v = quick; if (v != null) add(FormDraw.place(FormKind.TEXT, q, asp, sig, v, color)) else { textAt = q; dlg = 1 } }
+                                            FormTool.FIELDS -> fieldTap(q)
                                             FormTool.DATE -> add(FormDraw.place(FormKind.TEXT, q, asp, sig, today, color))
                                             FormTool.TICK -> add(FormDraw.place(FormKind.CHECK, q, asp, sig, "", color))
                                             FormTool.CROSS -> add(FormDraw.place(FormKind.CROSS, q, asp, sig, "", color))
@@ -228,6 +278,12 @@ fun FormFillerScreen(onBack: () -> Unit) {
                                     )
                                 })
                             ) {
+                                if (tool == FormTool.FIELDS) fields.filter { it.page == cur }.forEach { f ->
+                                    val tl = Offset(f.x * size.width, f.y * size.height)
+                                    val sz = Size(f.w * size.width, f.h * size.height)
+                                    drawRect(Color(0x331E88E5), tl, sz)
+                                    drawRect(Color(0xFF1E88E5), tl, sz, style = Stroke(2f))
+                                }
                                 drawIntoCanvas { c ->
                                     FormDraw.all(c.nativeCanvas, items, size.width, size.height, sig, if (tool == FormTool.PAN) -1 else sel)
                                 }
@@ -249,6 +305,12 @@ fun FormFillerScreen(onBack: () -> Unit) {
                 Pill("‹ Prev", false, cur > 0) { cur-- }
                 Pill("Next ›", false, cur < pages - 1) { cur++ }
                 Pill("Undo", false, items.isNotEmpty()) { marks[cur] = items.dropLast(1); sel = -1 }
+                Pill("Duplicate", false, a != null) {
+                    a?.let { add(it.copy(x = (it.x + 0.02f).coerceAtMost(0.9f), y = (it.y + 0.03f).coerceAtMost(0.95f))) }
+                }
+                Pill("All pages", false, a != null) {
+                    a?.let { x -> for (p in 0 until pages) if (p != cur) marks[p] = marks[p].orEmpty() + x }
+                }
                 Pill("Small", quality == 1.2f) { quality = 1.2f }
                 Pill("Standard", quality == 2f) { quality = 2f }
                 Pill("Sharp", quality == 2.5f) { quality = 2.5f }
@@ -279,11 +341,37 @@ fun FormFillerScreen(onBack: () -> Unit) {
             confirmButton = {
                 TextButton(enabled = text.isNotBlank(), onClick = {
                     if (dlg == 2) marks[cur] = items.mapIndexed { i, x -> if (i == sel) x.copy(text = text) else x }
-                    else textAt?.let { add(FormDraw.place(FormKind.TEXT, it, asp, sig, text, color)) }
+                    else if (dlg == 3) fieldAt?.let { fieldFill(it, text) } else textAt?.let { add(FormDraw.place(FormKind.TEXT, it, asp, sig, text, color)) }
                     dlg = 0
                 }) { Text("Done") }
             },
             dismissButton = { TextButton(onClick = { dlg = 0 }) { Text("Cancel") } }
+        )
+    }
+
+    if (profDlg) {
+        var d by remember { mutableStateOf(prof) }
+        AlertDialog(
+            onDismissRequest = { profDlg = false },
+            title = { Text("Your quick-fill details") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Name", "Email", "Phone", "Address").forEachIndexed { i, l ->
+                        OutlinedTextField(d[i], { v -> d = d.toMutableList().also { it[i] = v } }, Modifier.fillMaxWidth(), label = { Text(l) }, singleLine = true)
+                    }
+                    Text("Saved only on this phone.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    prof = d; quick = null
+                    val ed = prefs.edit()
+                    listOf("name", "email", "phone", "addr").forEachIndexed { i, k -> ed.putString("ff_$k", d[i]) }
+                    ed.apply()
+                    profDlg = false
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { profDlg = false }) { Text("Cancel") } }
         )
     }
 
