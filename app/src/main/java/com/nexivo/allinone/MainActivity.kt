@@ -48,7 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer, Signature, Equation, MindMap , FlowMaker , FlashMaker , DocConv , Annotator }
+enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer, Signature, Equation, MindMap , FlowMaker , FlashMaker , DocConv , Annotator , FormFiller }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,6 +79,7 @@ fun AppRoot() {
         Screen.Equation -> EquationScreen()
         Screen.Signature -> SignatureScreen()
         Screen.Timer -> TimerScreen()
+        Screen.FormFiller -> FormFillerScreen(onBack = { screen = Screen.Home })
         Screen.Annotator -> AnnotatorScreen(onBack = { screen = Screen.Home })
         Screen.DocConv -> DocConvertScreen(onBack = { screen = Screen.Home })
         Screen.FlowMaker -> FlowchartScreen(onBack = { screen = Screen.Home })
@@ -245,6 +246,14 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                         iconRes = R.drawable.ic_timer,
                         gradient = listOf(BrandTeal, BrandOrange)
                     ) { onOpen(Screen.Timer) }
+                }
+                item {
+                    ToolCard(
+                        title = "PDF Form Filler",
+                        subtitle = "Fill forms, add text, sign",
+                        iconRes = R.drawable.ic_list_add,
+                        gradient = listOf(BrandCoral, BrandOrange)
+                    ) { onOpen(Screen.FormFiller) }
                 }
                 item {
                     ToolCard(
