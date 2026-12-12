@@ -48,7 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer, Signature }
+enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer, Signature, Equation }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,6 +75,7 @@ fun AppRoot() {
     when (screen) {
         Screen.Home -> HomeScreen(onOpen = { screen = it })
         Screen.Ocr -> OcrScreen()
+        Screen.Equation -> EquationScreen()
         Screen.Signature -> SignatureScreen()
         Screen.Timer -> TimerScreen()
         Screen.Calculator -> CalculatorScreen(
@@ -215,6 +216,14 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                         iconRes = R.drawable.ic_signature,
                         gradient = listOf(BrandCoral, BrandBlue)
                     ) { onOpen(Screen.Signature) }
+                }
+                item {
+                    ToolCard(
+                        title = "Equation Editor",
+                        subtitle = "Type, preview, PNG and PDF",
+                        iconRes = R.drawable.ic_equation,
+                        gradient = listOf(BrandBlue, BrandTeal)
+                    ) { onOpen(Screen.Equation) }
                 }
                 item {
                     ToolCard(
