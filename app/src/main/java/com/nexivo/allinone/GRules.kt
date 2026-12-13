@@ -2,11 +2,11 @@ package com.nexivo.allinone
 
 import com.nexivo.allinone.GKind.*
 
-private class R(val kind: GKind, val re: Regex, val msg: String, val g: Int, val fix: (MatchResult, String) -> List<String>?)
+private class GRulesR(val kind: GKind, val re: Regex, val msg: String, val g: Int, val fix: (MatchResult, String) -> List<String>?)
 
 // fix returns null = not a problem, empty list = problem without a suggestion
 private fun r(kind: GKind, p: String, msg: String, g: Int = 0, ic: Boolean = false, fix: (MatchResult, String) -> List<String>?) =
-    R(kind, Regex(p, if (ic) setOf(RegexOption.IGNORE_CASE) else emptySet()), msg, g, fix)
+    GRulesR(kind, Regex(p, if (ic) setOf(RegexOption.IGNORE_CASE) else emptySet()), msg, g, fix)
 
 private fun conf(p: String, rep: String, msg: String) =
     r(GRAMMAR, p, msg, 1, true) { m, _ -> listOf(GText.matchCase(m.groupValues[1], rep)) }
