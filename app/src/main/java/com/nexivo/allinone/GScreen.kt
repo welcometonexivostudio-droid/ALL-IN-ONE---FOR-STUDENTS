@@ -74,14 +74,20 @@ fun GrammarScreen(onBack: () -> Unit) {
     var askOnline by remember { mutableStateOf(false) }
     var shown by remember { mutableIntStateOf(25) }
     var skipNext by remember { mutableStateOf(false) }
+    var redo by remember { mutableStateOf<List<String>>(emptyList()) }
+    var original by remember { mutableStateOf<String?>(null) }
+    var showOrig by remember { mutableStateOf(false) }
+    var level by remember { mutableIntStateOf(1) }
+    var academic by remember { mutableStateOf(false) }
     val hint = MaterialTheme.colorScheme.onSurfaceVariant
-    val valid = issues.filter { it.start >= 0 && it.end <= text.length && it.end > it.start }
+    val valid = issues.filter { it.start >= 0 && it.end <= text.length && it.end > it.start && (level > 0 || it.kind != GKind.STYLE) && (academic || !it.msg.startsWith("Informal")) }
     fun clip() = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
 
     fun fix(i: GIssue, rep: String) {
         val (nt, rest) = GText.apply(text, i, rep, valid)
-        undo = (undo + text).takeLast(30)
+        undo = (undo + text).takeLast(30); redo = emptyList()
         if (nt != text) skipNext = true
+        if (original == null) original = text
         text = nt; issues = rest
     }
     fun ignore(i: GIssue) {
@@ -132,7 +138,7 @@ fun GrammarScreen(onBack: () -> Unit) {
                 try { context.contentResolver.openInputStream(u)!!.use { it.readBytes().toString(Charsets.UTF_8) }.take(60000) }
                 catch (e: Exception) { null }
             }
-            if (s != null) { undo = (undo + text).takeLast(30); text = s } else err = "Couldn't read this file."
+            if (s != null) { undo = (undo + text).takeLast(30); redo = emptyList(); text = s } else err = "Couldn't read this file."
         }
     }
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { d ->
@@ -141,6 +147,9 @@ fun GrammarScreen(onBack: () -> Unit) {
         }
     }
 
+    val pdfSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { d ->
+        if (d != null) scope.launch(Dispatchers.IO) { try { GExport.pdf(context, d, text) } catch (e: Exception) {} }
+    }
     val wordsN = GText.words(text)
     val score = GText.score(valid, wordsN)
     val ease = GText.ease(text)
@@ -165,6 +174,7 @@ fun GrammarScreen(onBack: () -> Unit) {
                     Text("$wordsN words · ${GText.sentences(text)} sentences · ${maxOf(1, (wordsN + 199) / 200)} min read",
                         style = MaterialTheme.typography.bodySmall, color = hint)
                     if (wordsN > 0) Text("Readability: ${GText.easeLabel(ease)} ($ease)", style = MaterialTheme.typography.bodySmall, color = hint)
+                    if (wordsN > 30) Text(GStats.line(text), style = MaterialTheme.typography.bodySmall, color = hint)
                     if (wordsN > 30) {
                         val ov = remember(text) { GInsight.overused(text) }
                         Text("Average sentence ${GInsight.avg(text)} words, longest ${GInsight.longest(text)}",
@@ -181,11 +191,12 @@ fun GrammarScreen(onBack: () -> Unit) {
             )
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill("Paste", false) {
-                    clip().primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.let { undo = (undo + text).takeLast(30); text = it.take(60000) }
+                    clip().primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.let { undo = (undo + text).takeLast(30); redo = emptyList(); text = it.take(60000) }
                 }
                 Pill("Open file", false) { opener.launch(arrayOf("text/*")) }
-                Pill("Undo", false, undo.isNotEmpty()) { text = undo.last(); undo = undo.dropLast(1) }
-                Pill("Clear", false, text.isNotEmpty()) { undo = (undo + text).takeLast(30); text = ""; issues = emptyList() }
+                Pill("Undo", false, undo.isNotEmpty()) { redo = redo + text; text = undo.last(); undo = undo.dropLast(1) }
+                Pill("Redo", false, redo.isNotEmpty()) { undo = (undo + text).takeLast(30); text = redo.last(); redo = redo.dropLast(1) }
+                Pill("Clear", false, text.isNotEmpty()) { undo = (undo + text).takeLast(30); redo = emptyList(); text = ""; issues = emptyList(); original = null }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActionButton("Deep check (online)", R.drawable.ic_magic, Modifier.weight(1f), enabled = !busy && text.isNotBlank()) {
@@ -202,6 +213,22 @@ fun GrammarScreen(onBack: () -> Unit) {
             Text("Offline checks run as you type. Deep check uses LanguageTool online for a much deeper grammar and style review.",
                 style = MaterialTheme.typography.bodySmall, color = hint)
             err?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Level", style = MaterialTheme.typography.bodySmall, color = hint)
+                Pill("Basic", level == 0) { level = 0 }
+                Pill("Advanced", level == 1) { level = 1 }
+                Pill("Deep", level == 2) { level = 2; if (prefs.getBoolean("gc_consent", false)) deep() else askOnline = true }
+                Pill("Academic", academic) { academic = !academic }
+                if (original != null) Pill(if (showOrig) "Hide original" else "Original", showOrig) { showOrig = !showOrig }
+            }
+            if (valid.isNotEmpty()) Text(GKind.entries.joinToString("  ·  ") { k -> "${k.label} ${valid.count { it.kind == k }}" },
+                style = MaterialTheme.typography.bodySmall, color = hint)
+            if (showOrig) original?.let { o ->
+                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Original", fontWeight = FontWeight.SemiBold, color = hint); Text(o)
+                    Text("Corrected", fontWeight = FontWeight.SemiBold, color = hint); Text(text)
+                } }
+            }
             if (valid.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill("All ${valid.size}", filter == null) { filter = null; shown = 25 }
                 GKind.entries.forEach { k ->
@@ -218,6 +245,7 @@ fun GrammarScreen(onBack: () -> Unit) {
                             if (i.online) Text("deep check", style = MaterialTheme.typography.bodySmall, color = hint)
                         }
                         Text(i.msg)
+                        GExplain.rule(i.msg)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = hint) }
                         Text(snippet(text, i), style = MaterialTheme.typography.bodySmall)
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             i.fixes.take(4).forEach { f -> Pill(if (f.isBlank()) "remove" else f, true) { fix(i, f) } }
@@ -231,7 +259,7 @@ fun GrammarScreen(onBack: () -> Unit) {
             val fixable = valid.count { it.fixes.isNotEmpty() && it.kind != GKind.STYLE }
             ActionButton("Fix all ($fixable)", R.drawable.ic_check, Modifier.fillMaxWidth(), enabled = fixable > 0) {
                 val (nt, n) = GText.fixAll(text, valid)
-                if (n > 0) { undo = (undo + text).takeLast(30); text = nt; note = "Fixed $n problems" }
+                if (n > 0) { undo = (undo + text).takeLast(30); redo = emptyList(); if (original == null) original = text; text = nt; note = "Fixed $n problems" }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill("Copy text", false, text.isNotEmpty()) { clip().setPrimaryClip(ClipData.newPlainText("text", text)); note = "Copied" }
@@ -241,6 +269,7 @@ fun GrammarScreen(onBack: () -> Unit) {
                     }, "Share text"))
                 }
                 Pill("Save .txt", false, text.isNotEmpty()) { saver.launch("checked-text.txt") }
+                Pill("Export PDF", false, text.isNotEmpty()) { pdfSaver.launch("checked-text.pdf") }
             }
             note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = hint) }
         }

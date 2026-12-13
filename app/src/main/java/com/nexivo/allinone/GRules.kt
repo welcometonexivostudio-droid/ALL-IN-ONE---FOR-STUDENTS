@@ -84,7 +84,7 @@ private val RULES = listOf(
 object GRules {
     fun check(text: String, ignored: Set<String>, dict: Set<String>): List<GIssue> {
         val out = ArrayList<GIssue>()
-        for (rule in RULES + RULES2) for (m in rule.re.findAll(text)) {
+        for (rule in RULES + RULES2 + RULES3) for (m in rule.re.findAll(text)) {
             val fx = rule.fix(m, text) ?: continue
             val gr = m.groups[rule.g] ?: continue
             out.add(GIssue(gr.range.first, gr.range.last + 1, rule.kind, rule.msg, fx))
@@ -196,3 +196,52 @@ object GTypos2 {
         "yesturday=yesterday;teacer=teacher;homwork=homework;assigment=assignment;excercise=exercise;mathamatics=mathematics;chemestry=chemistry"
         ).split(';').associate { it.substringBefore('=') to it.substringAfter('=') }
 }
+
+private val NEG = mapOf("nothing" to "anything", "nobody" to "anybody", "nowhere" to "anywhere", "never" to "ever", "none" to "any", "no" to "any")
+private val ING = mapOf("eat" to "eating", "play" to "playing", "study" to "studying", "walk" to "walking", "sleep" to "sleeping",
+    "watch" to "watching", "sing" to "singing", "speak" to "speaking", "cook" to "cooking", "drink" to "drinking")
+private val MODAL = mapOf("goes" to "go", "comes" to "come", "eats" to "eat", "plays" to "play", "studies" to "study", "knows" to "know",
+    "wants" to "want", "needs" to "need", "likes" to "like", "makes" to "make", "takes" to "take", "does" to "do", "has" to "have",
+    "says" to "say", "thinks" to "think")
+private val INFORMAL = mapOf("gonna" to "going to", "wanna" to "want to", "gotta" to "have to", "kinda" to "kind of", "sorta" to "sort of",
+    "dunno" to "do not know", "lemme" to "let me", "gimme" to "give me", "ain't" to "is not", "pls" to "please", "plz" to "please",
+    "thx" to "thanks", "btw" to "by the way", "idk" to "I do not know", "ur" to "your", "bcoz" to "because", "cuz" to "because",
+    "tho" to "though", "okay" to "all right", "stuff" to "things", "guys" to "everyone", "kids" to "children", "lots of" to "many")
+private val WEAK = mapOf("very good" to "excellent", "very bad" to "terrible", "very big" to "enormous", "very small" to "tiny",
+    "very happy" to "delighted", "very sad" to "miserable", "very important" to "crucial", "very tired" to "exhausted",
+    "very hard" to "challenging", "very smart" to "brilliant", "very fast" to "rapid", "very old" to "ancient",
+    "very beautiful" to "stunning", "very angry" to "furious", "very scared" to "terrified", "a lot of" to "many",
+    "get better" to "improve", "look into" to "investigate", "find out" to "discover", "bring up" to "mention", "a bit" to "slightly")
+private const val SUBJ = "you|he|she|we|they|I|it|there|this|that"
+
+private val RULES3 = listOf(
+    r(GRAMMAR, "\\b(?:don't|doesn't|didn't|can't|won't|isn't|aren't|wasn't|weren't|haven't|hasn't|hadn't|couldn't|wouldn't|shouldn't|cannot|do not|does not|did not)\\s+(?:\\w+\\s+)?(nothing|nobody|nowhere|never|none|no(?![.,!?]|\\s+(?:to|more|longer|matter|doubt|problem|way)\\b))\\b",
+        "Double negative. Use only one negative word.", 1, true) { m, _ -> listOf(NEG[m.groupValues[1].lowercase()] ?: "any") },
+    r(GRAMMAR, ",\\s+(however|therefore|moreover|furthermore|consequently|nevertheless|hence|thus)\\s+(?=(?:I|he|she|it|we|they|you|the|this|that|there|my|his|her|our|their)\\b)",
+        "Comma splice. Join two full sentences with a semicolon, or start a new sentence.", 0, true) { m, _ ->
+        listOf("; " + m.groupValues[1].lowercase() + ", ") },
+    r(GRAMMAR, "(?m)(?:^|[.!?]\\s+)If\\s+(?:\\w+\\s+){1,3}?(will|would)\\s+(?!(?:like|prefer|care|mind|kindly|please|be|excuse|permit|allow)\\b)(?=\\w)",
+        "After \"if\" use the present tense, not will or would. (If it rains, I will stay home.)", 1) { _, _ -> emptyList() },
+    r(GRAMMAR, "(?m)(?:^|[.!?]\\s+)(?!Because of\\b)((?:Because|Although|Though|Whereas|While|Unless|Until)\\s+[^.!?,;\\n]{3,60})(?=[.!?])",
+        "Possible sentence fragment. This clause needs a main clause to complete it.", 1) { _, _ -> emptyList() },
+    r(PUNCT, "(?m)(?:^|[.!?]\\s+)(?!(?:Do|Have) (?:it|this|that)\\b)((?:(?:Do|Does|Did|Can|Could|Would|Should|Will|Is|Are|Was|Were|Have|Has)\\s+(?:$SUBJ)|(?:Why|How|Where|When|What|Who)\\s+(?:do|does|did|is|are|can|will|should|would|was|were)\\s+(?:$SUBJ|the|your|my))\\b[^.!?\\n]{2,100})(\\.)(?=\\s|$)",
+        "This looks like a question. End it with a question mark.", 2) { _, _ -> listOf("?") },
+    conf("\\bdepend(?:s|ed|ing)?\\s+(of|from)\\b", "on", "Say \"depend on\""),
+    conf("\\binterested\\s+(on|about)\\b", "in", "Say \"interested in\""),
+    conf("\\bmarried\\s+(with)\\b", "to", "Say \"married to\""),
+    conf("\\b(?:angry|annoyed|upset)\\s+(on)\\b", "with", "Say \"angry with\" a person"),
+    conf("\\bafraid\\s+(from|off)\\b", "of", "Say \"afraid of\""),
+    conf("\\bproud\\s+(for|on)\\b", "of", "Say \"proud of\""),
+    conf("\\bgood\\s+(in)(?=\\s+(?:math|maths|english|science|studies|sports|drawing|singing)\\b)", "at", "Say \"good at\""),
+    conf("\\b(listen)(?=\\s+(?:music|songs?|radio|lectures?|him|her|me|them|us)\\b)", "listen to", "Use \"listen to\""),
+    conf("(?m)(?:^|[.!?]\\s+)(Me)(?=\\s+and\\s+(?:my\\s+|his\\s+|her\\s+)?\\w+\\s+(?:went|are|were|have|had|will|did|can|do|play|study|go|got|saw)\\b)",
+        "I", "Use \"I\" for the subject and put yourself last: \"My friend and I went\""),
+    r(GRAMMAR, "\\b(?:am|is|are|was|were)\\s+(${ING.keys.joinToString("|")})\\b(?!\\s+(?:by|to)\\b)",
+        "After am, is, are, was or were use the -ing form (is eating)", 1, true) { m, _ -> listOf(ING[m.groupValues[1].lowercase()]!!) },
+    r(GRAMMAR, "\\b(?:can|could|will|would|should|must|may|might|shall)\\s+(${MODAL.keys.joinToString("|")})\\b",
+        "After a modal verb use the base form (can go)", 1, true) { m, _ -> listOf(MODAL[m.groupValues[1].lowercase()]!!) },
+    r(STYLE, "\\b(${INFORMAL.keys.joinToString("|")})\\b", "Informal word. Use formal language in academic writing.", 1, true) { m, _ ->
+        listOf(GText.matchCase(m.groupValues[1], INFORMAL[m.groupValues[1].lowercase()]!!)) },
+    r(STYLE, "\\b(${WEAK.keys.joinToString("|")})\\b", "Weak wording. A stronger word reads better.", 1, true) { m, _ ->
+        listOf(GText.matchCase(m.groupValues[1], WEAK[m.groupValues[1].lowercase()]!!)) }
+)
