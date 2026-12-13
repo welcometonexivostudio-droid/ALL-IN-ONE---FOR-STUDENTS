@@ -165,6 +165,13 @@ fun GrammarScreen(onBack: () -> Unit) {
                     Text("$wordsN words · ${GText.sentences(text)} sentences · ${maxOf(1, (wordsN + 199) / 200)} min read",
                         style = MaterialTheme.typography.bodySmall, color = hint)
                     if (wordsN > 0) Text("Readability: ${GText.easeLabel(ease)} ($ease)", style = MaterialTheme.typography.bodySmall, color = hint)
+                    if (wordsN > 30) {
+                        val ov = remember(text) { GInsight.overused(text) }
+                        Text("Average sentence ${GInsight.avg(text)} words, longest ${GInsight.longest(text)}",
+                            style = MaterialTheme.typography.bodySmall, color = hint)
+                        if (ov.isNotEmpty()) Text("Often repeated: " + ov.joinToString(", ") { "${it.first} x${it.second}" },
+                            style = MaterialTheme.typography.bodySmall, color = hint)
+                    }
                 }
             }
             val hl = remember(issues, text.length) { GHighlight(valid) }
@@ -221,7 +228,7 @@ fun GrammarScreen(onBack: () -> Unit) {
                 }
             }
             if (list.size > shown) Pill("Show more (${list.size - shown})", false) { shown += 25 }
-            val fixable = valid.count { it.fixes.isNotEmpty() }
+            val fixable = valid.count { it.fixes.isNotEmpty() && it.kind != GKind.STYLE }
             ActionButton("Fix all ($fixable)", R.drawable.ic_check, Modifier.fillMaxWidth(), enabled = fixable > 0) {
                 val (nt, n) = GText.fixAll(text, valid)
                 if (n > 0) { undo = (undo + text).takeLast(30); text = nt; note = "Fixed $n problems" }

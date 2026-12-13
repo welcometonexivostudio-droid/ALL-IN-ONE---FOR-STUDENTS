@@ -53,7 +53,7 @@ object GText {
         var t = text
         var n = 0
         var floor = Int.MAX_VALUE
-        for (i in list.filter { it.fixes.isNotEmpty() }.sortedByDescending { it.start }) {
+        for (i in list.filter { it.fixes.isNotEmpty() && it.kind != GKind.STYLE }.sortedByDescending { it.start }) {
             if (i.end > floor) continue
             t = t.substring(0, i.start) + i.fixes[0] + t.substring(i.end)
             floor = i.start; n++

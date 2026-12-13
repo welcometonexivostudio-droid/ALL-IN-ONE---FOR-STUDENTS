@@ -84,14 +84,14 @@ private val RULES = listOf(
 object GRules {
     fun check(text: String, ignored: Set<String>, dict: Set<String>): List<GIssue> {
         val out = ArrayList<GIssue>()
-        for (rule in RULES) for (m in rule.re.findAll(text)) {
+        for (rule in RULES + RULES2) for (m in rule.re.findAll(text)) {
             val fx = rule.fix(m, text) ?: continue
             val gr = m.groups[rule.g] ?: continue
             out.add(GIssue(gr.range.first, gr.range.last + 1, rule.kind, rule.msg, fx))
         }
         for (m in Regex("[A-Za-z']+").findAll(text)) {
             val w = m.value.lowercase().trim('\'')
-            val fix = GTypos.map[w] ?: continue
+            val fix = GTypos.map[w] ?: GTypos2.map[w] ?: continue
             if (w in dict) continue
             out.add(GIssue(m.range.first, m.range.last + 1, SPELLING, "Possible spelling mistake", listOf(GText.matchCase(m.value, fix))))
         }
@@ -117,4 +117,82 @@ object GRules {
         }
         return (res + long).sortedBy { it.start }
     }
+}
+
+private val INDIAN = mapOf(
+    "discuss about" to "discuss", "return back" to "return", "revert back" to "revert", "reply back" to "reply",
+    "more better" to "better", "most best" to "best", "cope up with" to "cope with", "emphasize on" to "emphasize",
+    "emphasise on" to "emphasise", "enter into" to "enter", "reach to" to "reach", "explain me" to "explain to me",
+    "prepone" to "bring forward", "do the needful" to "do what is needed", "kindly revert" to "please reply",
+    "cousin brother" to "cousin", "cousin sister" to "cousin", "out of station" to "out of town",
+    "in regards to" to "regarding", "suppose to" to "supposed to", "different than" to "different from"
+)
+private val STATIVE = mapOf("knowing" to "know", "understanding" to "understand", "wanting" to "want", "liking" to "like",
+    "loving" to "love", "hating" to "hate", "believing" to "believe", "needing" to "need", "owning" to "own")
+private val REDUNDANT = mapOf("advance planning" to "planning", "past history" to "history", "future plans" to "plans",
+    "end result" to "result", "final outcome" to "outcome", "close proximity" to "proximity", "completely finished" to "finished",
+    "unexpected surprise" to "surprise", "free gift" to "gift", "join together" to "join", "added bonus" to "bonus",
+    "basic fundamentals" to "fundamentals", "true fact" to "fact", "repeat again" to "repeat")
+private val BASE = mapOf("went" to "go", "came" to "come", "saw" to "see", "ate" to "eat", "took" to "take", "gave" to "give",
+    "wrote" to "write", "got" to "get", "made" to "make", "said" to "say", "knew" to "know", "thought" to "think")
+private val ADJ = setOf("tired", "excited", "interested", "married", "surprised", "worried", "scared", "bored", "confused", "pleased",
+    "satisfied", "concerned", "delighted", "disappointed", "determined", "relaxed", "crowded", "limited", "advanced", "talented",
+    "experienced", "qualified", "supposed", "used", "related", "based", "located", "involved", "annoyed", "amazed", "shocked",
+    "embarrassed", "exhausted", "stressed", "thrilled", "motivated", "prepared", "organized", "organised", "dedicated",
+    "committed", "isolated", "detailed", "balanced", "skilled", "gifted", "blessed")
+
+private fun thirdS(v: String) = when {
+    v == "go" -> "goes"
+    v.endsWith("y") && v.length > 2 && v[v.length - 2] !in "aeiou" -> v.dropLast(1) + "ies"
+    else -> v + "s"
+}
+
+private val RULES2 = listOf(
+    r(GRAMMAR, "\\b(${INDIAN.keys.joinToString("|")})\\b", "Common Indian-English wording. Standard English is clearer.", 1, true) { m, _ ->
+        listOfNotNull(INDIAN[m.groupValues[1].lowercase()]?.let { GText.matchCase(m.groupValues[1], it) }) },
+    r(GRAMMAR, "\\b(I am (${STATIVE.keys.joinToString("|")}))\\b", "These verbs are not used in the continuous form", 1, true) { m, _ ->
+        listOf(GText.matchCase(m.groupValues[1], "I " + STATIVE[m.groupValues[2].lowercase()])) },
+    r(GRAMMAR, "\\b(?:didn't|did not|doesn't|does not|don't|do not|can't|cannot|couldn't|won't|wouldn't)\\s+(${BASE.keys.joinToString("|")})\\b",
+        "Use the base form of the verb here", 1, true) { m, _ -> listOf(BASE[m.groupValues[1].lowercase()]!!) },
+    r(GRAMMAR, "\\b(?:everyone|everybody|someone|somebody|nobody|anyone|anybody)\\s+(are|were|have|do)\\b", "Use a singular verb here", 1, true) { m, _ ->
+        listOf(GText.matchCase(m.groupValues[1], mapOf("are" to "is", "were" to "was", "have" to "has", "do" to "does")[m.groupValues[1].lowercase()]!!)) },
+    r(GRAMMAR, "\\b(?:he|she)\\s+(go|come|want|need|like|know|think|say|make|take|get|see|live|work|play|study|read|write|eat|speak|feel|look|try|love|help|call)\\b",
+        "Add -s or -es to the verb after he or she", 1, true) { m, _ -> listOf(thirdS(m.groupValues[1].lowercase())) },
+    r(GRAMMAR, "\\bless\\s+(people|students|books|mistakes|errors|words|questions|things|items|friends|cars|marks)\\b",
+        "Use \"fewer\" with things you can count", 0, true) { m, _ -> listOf("fewer " + m.groupValues[1]) },
+    r(GRAMMAR, "\\b(many)\\s+(?:water|money|time|information|advice|furniture|homework|work|luggage|traffic|rice|knowledge)\\b",
+        "Use \"much\" with uncountable nouns", 1, true) { m, _ -> listOf(GText.matchCase(m.groupValues[1], "much")) },
+    r(GRAMMAR, "\\b(much)\\s+(?:people|students|books|friends|mistakes|things|questions|words|cars|marks)\\b",
+        "Use \"many\" with things you can count", 1, true) { m, _ -> listOf(GText.matchCase(m.groupValues[1], "many")) },
+    r(GRAMMAR, "\\bbetween you and\\s+(I)\\b", "Use \"me\" after a preposition", 1) { _, _ -> listOf("me") },
+    r(GRAMMAR, "\\b(?:I|we|they|he|she|it|you)\\s+(use to)\\b", "Did you mean \"used to\"?", 1, true) { _, _ -> listOf("used to") },
+    r(GRAMMAR, "\\b(informations|advices|furnitures|homeworks|equipments|knowledges|luggages|feedbacks)\\b",
+        "This word has no plural form", 1, true) { m, _ -> listOf(GText.matchCase(m.groupValues[1], m.groupValues[1].lowercase().dropLast(1))) },
+    r(STYLE, "\\b(${REDUNDANT.keys.joinToString("|")})\\b", "Redundant wording", 1, true) { m, _ ->
+        listOfNotNull(REDUNDANT[m.groupValues[1].lowercase()]) },
+    r(STYLE, "\\b((?:very|really|extremely|quite|basically|actually|literally|totally|honestly|obviously|simply)\\s+)(?=\\p{L})",
+        "Filler word. Cutting it often makes the sentence stronger.", 1, true) { _, _ -> listOf("") },
+    r(STYLE, "\\b((?:is|are|was|were|be|been|being)\\s+(?:\\w+ly\\s+)?(?:\\w+ed|written|taken|given|made|done|seen|known|shown|chosen|broken|spoken|driven|eaten|forgotten|hidden|stolen|built|sent|held|kept|found|told|brought|taught|caught))\\b",
+        "Passive voice. An active sentence is usually clearer.", 1, true) { m, _ ->
+        val w = m.groupValues[1].substringAfterLast(' ').lowercase()
+        if (w in ADJ || (w.endsWith("ed") && w.length <= 3)) null else emptyList() }
+)
+
+object GTypos2 {
+    val map: Map<String, String> = (
+        "accross=across;agressive=aggressive;apparant=apparent;athelete=athlete;bizzare=bizarre;buisness=business;bussiness=business;" +
+        "catagory=category;cemetary=cemetery;changable=changeable;cheif=chief;cieling=ceiling;comming=coming;comparision=comparison;" +
+        "competion=competition;completly=completely;consistant=consistent;continous=continuous;critisism=criticism;curiousity=curiosity;" +
+        "decison=decision;definitly=definitely;dissapear=disappear;dissapoint=disappoint;eigth=eighth;enviornment=environment;" +
+        "equiptment=equipment;exagerate=exaggerate;excellant=excellent;familar=familiar;fourty=forty;fullfil=fulfil;garantee=guarantee;" +
+        "harrass=harass;humourous=humorous;imediately=immediately;incidently=incidentally;intellegent=intelligent;intelligance=intelligence;" +
+        "interupt=interrupt;jewelery=jewellery;lazyness=laziness;libary=library;lisence=license;maintainance=maintenance;" +
+        "mischievious=mischievous;mispell=misspell;neice=niece;ocassion=occasion;occassionally=occasionally;pasttime=pastime;" +
+        "percieve=perceive;perfom=perform;plesant=pleasant;politican=politician;practicle=practical;pronounciation=pronunciation;" +
+        "publicaly=publicly;reccomend=recommend;reciept=receipt;religous=religious;remeber=remember;rember=remember;repitition=repetition;" +
+        "resturant=restaurant;secratary=secretary;sience=science;scedule=schedule;speciallity=speciality;succesfully=successfully;" +
+        "sucessful=successful;surprize=surprise;temperture=temperature;tommorrow=tomorrow;unforseen=unforeseen;unnecesary=unnecessary;" +
+        "vegatable=vegetable;vehical=vehicle;visable=visible;wheather=weather;whereever=wherever;withold=withhold;yeild=yield;" +
+        "yesturday=yesterday;teacer=teacher;homwork=homework;assigment=assignment;excercise=exercise;mathamatics=mathematics;chemestry=chemistry"
+        ).split(';').associate { it.substringBefore('=') to it.substringAfter('=') }
 }
