@@ -48,7 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer, Signature, Equation, MindMap , FlowMaker , FlashMaker , DocConv , Annotator , FormFiller }
+enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer, Signature, Equation, MindMap , FlowMaker , FlashMaker , DocConv , Annotator , FormFiller , PageNumbers }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,6 +79,7 @@ fun AppRoot() {
         Screen.Equation -> EquationScreen()
         Screen.Signature -> SignatureScreen()
         Screen.Timer -> TimerScreen()
+        Screen.PageNumbers -> PageNumberScreen(onBack = { screen = Screen.Home })
         Screen.FormFiller -> FormFillerScreen(onBack = { screen = Screen.Home })
         Screen.Annotator -> AnnotatorScreen(onBack = { screen = Screen.Home })
         Screen.DocConv -> DocConvertScreen(onBack = { screen = Screen.Home })
@@ -246,6 +247,14 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                         iconRes = R.drawable.ic_timer,
                         gradient = listOf(BrandTeal, BrandOrange)
                     ) { onOpen(Screen.Timer) }
+                }
+                item {
+                    ToolCard(
+                        title = "PDF Page Numbering",
+                        subtitle = "Page numbers, headers and footers",
+                        iconRes = R.drawable.ic_label,
+                        gradient = listOf(BrandTeal, BrandCoral)
+                    ) { onOpen(Screen.PageNumbers) }
                 }
                 item {
                     ToolCard(
