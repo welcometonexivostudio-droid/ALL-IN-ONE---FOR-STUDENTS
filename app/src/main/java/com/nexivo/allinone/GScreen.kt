@@ -79,6 +79,11 @@ fun GrammarScreen(onBack: () -> Unit) {
     var showOrig by remember { mutableStateOf(false) }
     var level by remember { mutableIntStateOf(1) }
     var academic by remember { mutableStateOf(false) }
+    var exam by remember { mutableStateOf(false) }
+    var showSent by remember { mutableStateOf(false) }
+    var showDoc by remember { mutableStateOf(false) }
+    var docKind by remember { mutableStateOf("Essay") }
+    var testOut by remember { mutableStateOf<String?>(null) }
     val hint = MaterialTheme.colorScheme.onSurfaceVariant
     val valid = issues.filter { it.start >= 0 && it.end <= text.length && it.end > it.start && (level > 0 || it.kind != GKind.STYLE) && (academic || !it.msg.startsWith("Informal")) }
     fun clip() = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -219,7 +224,30 @@ fun GrammarScreen(onBack: () -> Unit) {
                 Pill("Advanced", level == 1) { level = 1 }
                 Pill("Deep", level == 2) { level = 2; if (prefs.getBoolean("gc_consent", false)) deep() else askOnline = true }
                 Pill("Academic", academic) { academic = !academic }
+                Pill("Exam mode", exam) { exam = !exam }
+                Pill("Sentences", showSent) { showSent = !showSent }
+                Pill("Document", showDoc) { showDoc = !showDoc }
+                Pill("Self-test", false) { testOut = "Running..."; scope.launch { testOut = withContext(Dispatchers.Default) { GTest.run() } } }
                 if (original != null) Pill(if (showOrig) "Hide original" else "Original", showOrig) { showOrig = !showOrig }
+            }
+            testOut?.let { Card(Modifier.fillMaxWidth()) { Text(it, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall) } }
+            if (showDoc) {
+                val rep = remember(text, docKind) { GDoc.check(docKind, text) }
+                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Essay", "Letter", "Application", "Email").forEach { k -> Pill(k, docKind == k) { docKind = k } }
+                    }
+                    rep.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                } }
+            }
+            if (showSent) {
+                val sents = remember(text) { GEngine.analyse(text) }
+                sents.forEach { s -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(s.text)
+                    Text("${s.type} · ${s.tense} · ${s.voice} (estimate)", style = MaterialTheme.typography.bodySmall, color = hint)
+                    Text("Subject: ${s.subject} · Verb: ${s.verb}", style = MaterialTheme.typography.bodySmall, color = hint)
+                    s.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFFF5A623)) }
+                } } }
             }
             if (valid.isNotEmpty()) Text(GKind.entries.joinToString("  ·  ") { k -> "${k.label} ${valid.count { it.kind == k }}" },
                 style = MaterialTheme.typography.bodySmall, color = hint)
@@ -245,10 +273,10 @@ fun GrammarScreen(onBack: () -> Unit) {
                             if (i.online) Text("deep check", style = MaterialTheme.typography.bodySmall, color = hint)
                         }
                         Text(i.msg)
-                        GExplain.rule(i.msg)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = hint) }
+                        if (!exam) GExplain.rule(i.msg)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = hint) }
                         Text(snippet(text, i), style = MaterialTheme.typography.bodySmall)
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            i.fixes.take(4).forEach { f -> Pill(if (f.isBlank()) "remove" else f, true) { fix(i, f) } }
+                            if (!exam) i.fixes.take(4).forEach { f -> Pill(if (f.isBlank()) "remove" else f, true) { fix(i, f) } }
                             if (i.kind == GKind.SPELLING) Pill("Add to dictionary", false) { addWord(i) }
                             Pill("Ignore", false) { ignore(i) }
                         }
@@ -257,7 +285,7 @@ fun GrammarScreen(onBack: () -> Unit) {
             }
             if (list.size > shown) Pill("Show more (${list.size - shown})", false) { shown += 25 }
             val fixable = valid.count { it.fixes.isNotEmpty() && it.kind != GKind.STYLE }
-            ActionButton("Fix all ($fixable)", R.drawable.ic_check, Modifier.fillMaxWidth(), enabled = fixable > 0) {
+            ActionButton("Fix all ($fixable)", R.drawable.ic_check, Modifier.fillMaxWidth(), enabled = fixable > 0 && !exam) {
                 val (nt, n) = GText.fixAll(text, valid)
                 if (n > 0) { undo = (undo + text).takeLast(30); redo = emptyList(); if (original == null) original = text; text = nt; note = "Fixed $n problems" }
             }

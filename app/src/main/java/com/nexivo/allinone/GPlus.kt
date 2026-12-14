@@ -9,6 +9,10 @@ import android.text.TextPaint
 /** Short "Rule:" lesson shown under each problem (Explain my mistake). */
 object GExplain {
     private val TIPS = listOf(
+        "Subject-verb agreement" to "Rule: a singular subject takes a singular verb (technology has, she goes). A plural subject takes a plural verb (students have).",
+        "Tense:" to "Rule: when a sentence is about the past (yesterday, ago, last year) the verb must be in the past tense.",
+        "Verb form:" to "Rule: have/has/had + past participle (have gone, has eaten). The simple past stands alone (I went).",
+        "Everyday" to "Rule: everyday (one word) describes a noun: everyday life. Every day (two words) means each day.",
         "singular verb" to "Rule: everyone, somebody and nobody are singular. Everyone is happy.",
         "after he or she" to "Rule: he/she/it + verb with s or es. She goes. He plays.",
         "\"has\" with" to "Rule: he/she/it take has. I/you/we/they take have.",

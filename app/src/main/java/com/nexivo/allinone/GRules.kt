@@ -84,6 +84,7 @@ private val RULES = listOf(
 object GRules {
     fun check(text: String, ignored: Set<String>, dict: Set<String>): List<GIssue> {
         val out = ArrayList<GIssue>()
+        out.addAll(GEngine.check(text))
         for (rule in RULES + RULES2 + RULES3) for (m in rule.re.findAll(text)) {
             val fx = rule.fix(m, text) ?: continue
             val gr = m.groups[rule.g] ?: continue
@@ -104,7 +105,7 @@ object GRules {
         val lw = Regex("[A-Za-z]+$").find(ll)
         if (lw != null && GText.words(ll) >= 5 && ll.last().isLetterOrDigit())
             out.add(GIssue(t.length - lw.value.length, t.length, PUNCT, "Add a full stop or other end mark", listOf(lw.value + ".")))
-        return dedupe(out.filter { GText.key(text, it) !in ignored })
+        return dedupe(GEngine.suppress(text, out).filter { GText.key(text, it) !in ignored })
     }
 
     /** Drops overlapping issues (deep-check results win). Long-sentence hints may overlap others. */
