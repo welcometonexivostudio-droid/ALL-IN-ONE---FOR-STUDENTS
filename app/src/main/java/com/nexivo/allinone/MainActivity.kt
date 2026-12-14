@@ -48,7 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer, Signature, Equation, MindMap , FlowMaker , FlashMaker , DocConv , Annotator , FormFiller , PageNumbers , GrammarCheck }
+enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer, Signature, Equation, MindMap , FlowMaker , FlashMaker , DocConv , Annotator , FormFiller , PageNumbers , GrammarCheck, PresMaker }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,6 +73,7 @@ fun AppRoot() {
     }
 
     when (screen) {
+        Screen.PresMaker -> PresentationScreen(onBack = { screen = Screen.Home })
         Screen.Home -> HomeScreen(onOpen = { screen = it })
         Screen.Ocr -> OcrScreen()
         Screen.MindMap -> MindMapScreen()
@@ -304,6 +305,14 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                         iconRes = R.drawable.ic_cards,
                         gradient = listOf(BrandCoral, BrandBlue)
                     ) { onOpen(Screen.FlashMaker) }
+                }
+                item {
+                    ToolCard(
+                        title = "Presentation Maker",
+                        subtitle = "Slides for school projects",
+                        iconRes = R.drawable.ic_presentation,
+                        gradient = listOf(BrandOrange, BrandCoral)
+                    ) { onOpen(Screen.PresMaker) }
                 }
             }
         }
