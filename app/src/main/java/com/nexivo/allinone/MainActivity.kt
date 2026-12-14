@@ -48,7 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer, Signature, Equation, MindMap , FlowMaker , FlashMaker , DocConv , Annotator , FormFiller , PageNumbers , GrammarCheck, PresMaker , Certificate }
+enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer, Signature, Equation, MindMap , FlowMaker , FlashMaker , DocConv , Annotator , FormFiller , PageNumbers , GrammarCheck, PresMaker , Certificate , BulkCert }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -83,6 +83,7 @@ fun AppRoot() {
         Screen.GrammarCheck -> GrammarScreen(onBack = { screen = Screen.Home })
         Screen.PageNumbers -> PageNumberScreen(onBack = { screen = Screen.Home })
         Screen.Certificate -> CertificateScreen(onBack = { screen = Screen.Home })
+        Screen.BulkCert -> BulkCertScreen(onBack = { screen = Screen.Home })
         Screen.FormFiller -> FormFillerScreen(onBack = { screen = Screen.Home })
         Screen.Annotator -> AnnotatorScreen(onBack = { screen = Screen.Home })
         Screen.DocConv -> DocConvertScreen(onBack = { screen = Screen.Home })
@@ -274,6 +275,14 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                         iconRes = R.drawable.ic_certificate,
                         gradient = listOf(BrandBlue, BrandTeal)
                     ) { onOpen(Screen.Certificate) }
+                }
+                item {
+                    ToolCard(
+                        title = "Bulk Certificates",
+                        subtitle = "CSV or Excel to a ZIP of PDFs",
+                        iconRes = R.drawable.ic_zip,
+                        gradient = listOf(BrandOrange, BrandCoral)
+                    ) { onOpen(Screen.BulkCert) }
                 }
                 item {
                     ToolCard(
