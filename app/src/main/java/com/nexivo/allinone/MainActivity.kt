@@ -82,6 +82,7 @@ fun AppRoot() {
         Screen.Timer -> TimerScreen()
         Screen.GrammarCheck -> GrammarScreen(onBack = { screen = Screen.Home })
         Screen.PageNumbers -> PageNumberScreen(onBack = { screen = Screen.Home })
+        Screen.Certificate -> CertificateScreen(onBack = { screen = Screen.Home })
         Screen.FormFiller -> FormFillerScreen(onBack = { screen = Screen.Home })
         Screen.Annotator -> AnnotatorScreen(onBack = { screen = Screen.Home })
         Screen.DocConv -> DocConvertScreen(onBack = { screen = Screen.Home })
@@ -265,6 +266,14 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                         iconRes = R.drawable.ic_label,
                         gradient = listOf(BrandTeal, BrandCoral)
                     ) { onOpen(Screen.PageNumbers) }
+                }
+                item {
+                    ToolCard(
+                        title = "Certificate Maker",
+                        subtitle = "Achievement and participation certificates",
+                        iconRes = R.drawable.ic_certificate,
+                        gradient = listOf(BrandBlue, BrandTeal)
+                    ) { onOpen(Screen.Certificate) }
                 }
                 item {
                     ToolCard(
