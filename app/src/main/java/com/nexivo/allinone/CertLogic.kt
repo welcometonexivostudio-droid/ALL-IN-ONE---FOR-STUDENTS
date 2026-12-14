@@ -11,6 +11,7 @@ object CText {
     }.trim()
 
     fun body(c: Cert): String {
+        if (c.body.startsWith("@")) return CWords.tone(c)
         if (c.body.isNotBlank()) return c.body.trim()
         var t = CKinds.all[c.kind.coerceIn(0, CKinds.all.size - 1)].body
         t = OPTIONAL.replace(t) { m ->

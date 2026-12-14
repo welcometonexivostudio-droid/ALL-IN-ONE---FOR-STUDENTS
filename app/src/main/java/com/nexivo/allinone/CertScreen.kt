@@ -111,6 +111,7 @@ fun CertificateScreen(onBack: () -> Unit) {
         } else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Image(preview.asImageBitmap(), "Certificate preview",
                 Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant), contentScale = ContentScale.FillWidth)
+            CertSmartPanel(cert) { cert = it }
             Text("Certificate type", fontWeight = FontWeight.SemiBold)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CKinds.all.forEachIndexed { i, k -> Pill(k.label, cert.kind == i) { cert = cert.copy(kind = i) } }
@@ -150,7 +151,7 @@ fun CertificateScreen(onBack: () -> Unit) {
                         cert = cert.copy(certId = "CERT-" + SimpleDateFormat("yyyy", Locale.US).format(Date()) + "-" + Random.nextInt(1000, 9999))
                     }
                 }
-                CField("Custom wording (blank = automatic)", cert.body, 3) { cert = cert.copy(body = it) }
+                CField("Custom wording (blank = automatic)", if (cert.body.startsWith("@")) "" else cert.body, 3) { cert = cert.copy(body = it) }
                 if (cert.body.isNotBlank()) Pill("Use automatic wording", false) { cert = cert.copy(body = "") }
             }
             Row(verticalAlignment = Alignment.CenterVertically) { Text("Decorative seal", Modifier.weight(1f)); Switch(cert.seal, { cert = cert.copy(seal = it) }) }
