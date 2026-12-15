@@ -42,6 +42,7 @@ private fun pdfBytes(c: Cert): ByteArray {
 @Composable
 fun BulkCertScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    CLogos.init(context)
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("allinone", Context.MODE_PRIVATE) }
     val tpl = remember {

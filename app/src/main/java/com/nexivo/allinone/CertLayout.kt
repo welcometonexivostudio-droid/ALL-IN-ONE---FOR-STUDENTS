@@ -1,12 +1,12 @@
 package com.nexivo.allinone
 
-enum class CShape { RECT, LINE, CIRCLE, STAR, TEXT }
+enum class CShape { RECT, LINE, CIRCLE, STAR, TEXT, IMAGE }
 
 /** One drawing element on a 1000-unit-wide page. RECT/LINE use w,h as size/offset, CIRCLE uses w as radius,
  *  STAR uses w as outer and h as inner radius. fill is the colour (text colour for TEXT), stroke+sw the outline. */
 class CEl(val shape: CShape, val x: Float, val y: Float, val w: Float = 0f, val h: Float = 0f, val fill: Int = 0, val stroke: Int = 0,
           val sw: Float = 0f, val text: String = "", val size: Float = 0f, val minSize: Float = 0f, val bold: Boolean = false,
-          val italic: Boolean = false, val font: Int = 0, val align: Int = 1, val spacing: Float = 0f, val maxLines: Int = 1)
+          val italic: Boolean = false, val font: Int = 0, val align: Int = 1, val spacing: Float = 0f, val maxLines: Int = 1, val rot: Float = 0f, val px: Float = 0f, val py: Float = 0f)
 
 object CLayout {
     const val W = 1000f
@@ -73,6 +73,7 @@ object CLayout {
             o += CEl(CShape.STAR, cx, y - 20f, 27f, 12f, fill = s.primary)
         }
         if (c.certId.isNotBlank()) o += CEl(CShape.TEXT, cx, h * 0.945f, w = cw, text = "Certificate ID: " + c.certId.trim(), fill = s.muted, size = 15f, minSize = 10f, font = 1)
+        o += CLayers.els(c.extra)
         return o
     }
 }

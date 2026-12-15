@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -17,7 +18,10 @@ object CertPaint {
         cv.save()
         cv.scale(scale, scale)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        for (e in els) when (e.shape) {
+        val bp = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        for (e in els) {
+        if (e.rot != 0f) { cv.save(); cv.rotate(e.rot, e.px, e.py) }
+        when (e.shape) {
             CShape.RECT -> {
                 if (has(e.fill)) { p.style = Paint.Style.FILL; p.color = e.fill; cv.drawRect(e.x, e.y, e.x + e.w, e.y + e.h, p) }
                 if (e.sw > 0f && has(e.stroke)) { p.style = Paint.Style.STROKE; p.strokeWidth = e.sw; p.color = e.stroke; cv.drawRect(e.x, e.y, e.x + e.w, e.y + e.h, p) }
@@ -40,6 +44,9 @@ object CertPaint {
                 p.style = Paint.Style.FILL; p.color = e.fill; cv.drawPath(path, p)
             }
             CShape.TEXT -> text(cv, p, e)
+            CShape.IMAGE -> CLogos.get(e.text)?.let { cv.drawBitmap(it, null, RectF(e.x, e.y, e.x + e.w, e.y + e.h), bp) }
+        }
+        if (e.rot != 0f) cv.restore()
         }
         cv.restore()
     }

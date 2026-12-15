@@ -42,6 +42,7 @@ private fun loadList(prefs: SharedPreferences, key: String): List<Map<String, St
 @Composable
 fun CertificateScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    CLogos.init(context)
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("allinone", Context.MODE_PRIVATE) }
     var cert by remember { mutableStateOf(loadList(prefs, "cert_draft").firstOrNull()?.let { Cert.fromMap(it) } ?: Cert()) }
@@ -97,6 +98,8 @@ fun CertificateScreen(onBack: () -> Unit) {
     val pngSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { d -> if (d != null) export(d, "png") }
     val jpgSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")) { d -> if (d != null) export(d, "jpg") }
 
+    var editing by remember { mutableStateOf(false) }
+    if (editing) { CertEditorScreen(cert, { cert = it }, { editing = false }); return }
     ToolScaffold("Certificate Maker", onBack, actions = {
         IconButton(onClick = { showHistory = !showHistory }) { Icon(painterResource(R.drawable.ic_history), "History") }
     }) {
@@ -112,6 +115,7 @@ fun CertificateScreen(onBack: () -> Unit) {
             Image(preview.asImageBitmap(), "Certificate preview",
                 Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant), contentScale = ContentScale.FillWidth)
             CertSmartPanel(cert) { cert = it }
+            Pill("Layout editor: logos, shapes, text", false) { editing = true }
             Text("Certificate type", fontWeight = FontWeight.SemiBold)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CKinds.all.forEachIndexed { i, k -> Pill(k.label, cert.kind == i) { cert = cert.copy(kind = i) } }

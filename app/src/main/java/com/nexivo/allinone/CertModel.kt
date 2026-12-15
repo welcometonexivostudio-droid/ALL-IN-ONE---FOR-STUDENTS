@@ -55,11 +55,11 @@ data class Cert(
     val title: String = "", val name: String = "", val achievement: String = "", val event: String = "", val org: String = "",
     val course: String = "", val duration: String = "", val location: String = "", val cls: String = "", val date: String = "",
     val certId: String = "", val body: String = "", val s1Name: String = "", val s1Role: String = "", val s2Name: String = "",
-    val s2Role: String = "", val seal: Boolean = true
+    val s2Role: String = "", val seal: Boolean = true, val extra: String = ""
 ) {
     fun toMap(): Map<String, String> = mapOf("kind" to "$kind", "style" to "$style", "size" to size, "land" to "$landscape", "title" to title,
         "name" to name, "ach" to achievement, "event" to event, "org" to org, "course" to course, "dur" to duration, "loc" to location,
-        "cls" to cls, "date" to date, "id" to certId, "body" to body, "s1n" to s1Name, "s1r" to s1Role, "s2n" to s2Name, "s2r" to s2Role, "seal" to "$seal")
+        "cls" to cls, "date" to date, "id" to certId, "body" to body, "s1n" to s1Name, "s1r" to s1Role, "s2n" to s2Name, "s2r" to s2Role, "seal" to "$seal", "extra" to extra)
 
     companion object {
         fun fromMap(m: Map<String, String>) = Cert(
@@ -67,7 +67,7 @@ data class Cert(
             landscape = m["land"] != "false", title = m["title"] ?: "", name = m["name"] ?: "", achievement = m["ach"] ?: "",
             event = m["event"] ?: "", org = m["org"] ?: "", course = m["course"] ?: "", duration = m["dur"] ?: "", location = m["loc"] ?: "",
             cls = m["cls"] ?: "", date = m["date"] ?: "", certId = m["id"] ?: "", body = m["body"] ?: "", s1Name = m["s1n"] ?: "",
-            s1Role = m["s1r"] ?: "", s2Name = m["s2n"] ?: "", s2Role = m["s2r"] ?: "", seal = m["seal"] != "false"
+            s1Role = m["s1r"] ?: "", s2Name = m["s2n"] ?: "", s2Role = m["s2r"] ?: "", seal = m["seal"] != "false", extra = m["extra"] ?: ""
         )
     }
 }
