@@ -96,6 +96,7 @@ fun BulkCertScreen(onBack: () -> Unit) {
             if (err == null) {
                 val size = FileUtils.sizeOf(context, d)
                 FileUtils.keepAccess(context, d)
+                CStore.register(prefs, certs)
                 saved = SavedFile(d, "application/zip", certs.size, size)
                 history = ActivityLog.add(prefs, LogEntry("certbulk", FileUtils.displayName(context, d, "certificates.zip"),
                     "${certs.size} certificates, ${FileUtils.formatSize(size)}", listOf(d.toString()), "application/zip", System.currentTimeMillis()))

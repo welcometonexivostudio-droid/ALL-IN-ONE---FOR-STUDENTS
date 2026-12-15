@@ -48,7 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer, Signature, Equation, MindMap , FlowMaker , FlashMaker , DocConv , Annotator , FormFiller , PageNumbers , GrammarCheck, PresMaker , Certificate , BulkCert }
+enum class Screen { Home, Calculator, Converter, ImageToPdf, PdfToImage, Ocr, Timer, Signature, Equation, MindMap , FlowMaker , FlashMaker , DocConv , Annotator , FormFiller , PageNumbers , GrammarCheck, PresMaker , Certificate , BulkCert , CertRegistry }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -83,6 +83,7 @@ fun AppRoot() {
         Screen.GrammarCheck -> GrammarScreen(onBack = { screen = Screen.Home })
         Screen.PageNumbers -> PageNumberScreen(onBack = { screen = Screen.Home })
         Screen.Certificate -> CertificateScreen(onBack = { screen = Screen.Home })
+        Screen.CertRegistry -> CertRegistryScreen(onBack = { screen = Screen.Home })
         Screen.BulkCert -> BulkCertScreen(onBack = { screen = Screen.Home })
         Screen.FormFiller -> FormFillerScreen(onBack = { screen = Screen.Home })
         Screen.Annotator -> AnnotatorScreen(onBack = { screen = Screen.Home })
@@ -275,6 +276,14 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                         iconRes = R.drawable.ic_certificate,
                         gradient = listOf(BrandBlue, BrandTeal)
                     ) { onOpen(Screen.Certificate) }
+                }
+                item {
+                    ToolCard(
+                        title = "Certificate Registry",
+                        subtitle = "Check and export issued certificates",
+                        iconRes = R.drawable.ic_check,
+                        gradient = listOf(BrandTeal, BrandBlue)
+                    ) { onOpen(Screen.CertRegistry) }
                 }
                 item {
                     ToolCard(

@@ -106,6 +106,7 @@ object CQuality {
         if (c.s1Name.isBlank() && c.s1Role.isBlank() && c.s2Name.isBlank() && c.s2Role.isBlank()) out += "Add a signatory name or role (for example Principal)."
         if ((c.s1Name.isNotBlank() && c.s1Role.isBlank()) || (c.s2Name.isNotBlank() && c.s2Role.isBlank())) out += "Add a role under each signatory name."
         if (body.contains("____")) out += "Fill in the blanks shown as ____ in the wording."
+        if (c.qr && c.certId.isBlank()) out += "Add a certificate ID (tap Next ID) so the QR code can be checked."
         if (c.name.length > 40) out += "The name is very long, so it will be printed smaller."
         if (body.length > 260) out += "The wording is long, so it will be printed smaller."
         val g = GRules.check(body.replaceFirstChar { it.uppercase() }, emptySet(), emptySet()).count { it.kind != GKind.STYLE }

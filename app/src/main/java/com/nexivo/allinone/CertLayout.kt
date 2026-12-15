@@ -68,11 +68,12 @@ object CLayout {
         val y = h * 0.86f
         sign(o, s, 250f, y, c.s1Name.trim(), c.s1Role.trim())
         sign(o, s, 750f, y, c.s2Name.trim(), c.s2Role.trim())
-        if (c.seal) {   // decorative rosette only: it does not claim that the certificate is officially issued
+        if (c.seal && !c.qr) {   // decorative rosette only: it does not claim that the certificate is officially issued
             o += CEl(CShape.CIRCLE, cx, y - 20f, 46f, fill = s.accent); o += CEl(CShape.CIRCLE, cx, y - 20f, 38f, stroke = s.primary, sw = 3f)
             o += CEl(CShape.STAR, cx, y - 20f, 27f, 12f, fill = s.primary)
         }
         if (c.certId.isNotBlank()) o += CEl(CShape.TEXT, cx, h * 0.945f, w = cw, text = "Certificate ID: " + c.certId.trim(), fill = s.muted, size = 15f, minSize = 10f, font = 1)
+        if (c.qr) o += CQr.els(CQr.payload(c), cx, y - 20f, 84f)
         o += CLayers.els(c.extra)
         return o
     }

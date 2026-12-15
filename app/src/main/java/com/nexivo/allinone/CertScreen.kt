@@ -81,6 +81,7 @@ fun CertificateScreen(onBack: () -> Unit) {
                 val mime = if (fmt == "pdf") "application/pdf" else if (fmt == "png") "image/png" else "image/jpeg"
                 val size = FileUtils.sizeOf(context, dest)
                 FileUtils.keepAccess(context, dest)
+                CStore.register(prefs, listOf(c))
                 saved = SavedFile(dest, mime, 1, size)
                 history = ActivityLog.add(prefs, LogEntry(
                     tool = "certificate", title = FileUtils.displayName(context, dest, "certificate.$fmt"),
@@ -116,6 +117,7 @@ fun CertificateScreen(onBack: () -> Unit) {
                 Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant), contentScale = ContentScale.FillWidth)
             CertSmartPanel(cert) { cert = it }
             Pill("Layout editor: logos, shapes, text", false) { editing = true }
+            CertOrgPanel(cert) { cert = it }
             Text("Certificate type", fontWeight = FontWeight.SemiBold)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CKinds.all.forEachIndexed { i, k -> Pill(k.label, cert.kind == i) { cert = cert.copy(kind = i) } }
